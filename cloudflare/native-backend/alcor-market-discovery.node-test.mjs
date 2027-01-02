@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { selectAlcorDiagnosticMarket } from "./alcor-market-discovery.mjs";
+import { selectAlcorDiagnosticMarket, selectAlcorDiagnosticMarketAcrossChains } from "./alcor-market-discovery.mjs";
 
 test("Alcor diagnostic selects the most active market and derives its symbol from the catalogue", () => {
   const selected = selectAlcorDiagnosticMarket([
@@ -9,6 +9,7 @@ test("Alcor diagnostic selects the most active market and derives its symbol fro
     { id: "1", paused: 0, base: { symbol: "USDC", paused: 0 }, quote: { symbol: "USDT", paused: 0 }, day: { trades: 6, quote_volume: "30168034" } },
   ]);
   assert.deepEqual(selected, {
+    chain: "telos",
     marketId: "4",
     symbol: "ETH-USDC",
     dayTrades: "9",
@@ -25,6 +26,24 @@ test("Alcor market selection excludes paused, malformed and inactive markets", (
   ]);
   assert.equal(selected.marketId, "6");
   assert.equal(selected.symbol, "NEAR-USDC");
+});
+
+test("Alcor diagnostic compares active markets across Telos, WAX and XPR without mixing venue identities", () => {
+  const selected = selectAlcorDiagnosticMarketAcrossChains([
+    { chain: "telos", markets: [
+      { id: "4", paused: 0, base: { symbol: "ETH", paused: 0 }, quote: { symbol: "USDC", paused: 0 }, day: { trades: 9, quote_volume: "78457943" } },
+    ] },
+    { chain: "wax", markets: [
+      { id: "7", paused: 0, base: { symbol: "POL", paused: 0 }, quote: { symbol: "USDT", paused: 0 }, day: { trades: 916, quote_volume: "15523170" } },
+    ] },
+    { chain: "xpr", markets: [
+      { id: "8", paused: 0, base: { symbol: "ETH", paused: 0 }, quote: { symbol: "USDC", paused: 0 }, day: { trades: 230, quote_volume: "882732081" } },
+    ] },
+  ]);
+  assert.equal(selected.chain, "wax");
+  assert.equal(selected.marketId, "7");
+  assert.equal(selected.symbol, "POL-USDT");
+  assert.equal(selected.dayTrades, "916");
 });
 
 test("Alcor market selection fails closed when the catalogue has no valid active market", () => {

@@ -20,7 +20,8 @@ import {
   parseStrikeMarketFrame,
 } from "./strike-market-adapter.mjs";
 import {
-  ALCOR_TELOS_BOOK_WS_URL,
+  alcorBookWebSocketUrl,
+  alcorChainFromVenue,
   createAlcorSubscribeMessage,
   createAlcorSnapshotUrl,
   isAlcorSubscriptionAck,
@@ -58,7 +59,9 @@ function validateProviderConfig(config) {
   const expectedMode = config.provider === "lighter" ? "begin_sequence" :
     config.provider === "hibachi" ? "none" : "consecutive";
   if (config.sequenceMode !== expectedMode) throw new TypeError("Provider sequence mode does not match its contract");
-  return Object.freeze({ ...config, marketId: config.marketId == null ? null : String(config.marketId) });
+  const normalized = { ...config, marketId: config.marketId == null ? null : String(config.marketId) };
+  if (config.provider === "alcor_exchange") normalized.chain = alcorChainFromVenue(config.venue);
+  return Object.freeze(normalized);
 }
 
 function parseProviderEvents(state, input) {
@@ -72,7 +75,7 @@ function parseProviderEvents(state, input) {
     return parseStrikeL3Frame(input, { symbol: config.symbol, marketType: config.marketType });
   }
   if (config.provider === "alcor_exchange") {
-    return parseAlcorMboFrame(input, { marketId: config.marketId, symbol: config.symbol });
+    return parseAlcorMboFrame(input, { marketId: config.marketId, symbol: config.symbol, chain: config.chain });
   }
   return parseHibachiV1MarketFrame(input, { symbol: config.symbol, marketType: config.marketType });
 }
@@ -83,14 +86,14 @@ function providerSnapshot(state, input) {
     return parseStrikeL3Snapshot(input, { symbol: config.symbol, marketType: config.marketType });
   }
   if (config.provider === "alcor_exchange") {
-    return parseAlcorMboSnapshot(input, { marketId: config.marketId, symbol: config.symbol });
+    return parseAlcorMboSnapshot(input, { marketId: config.marketId, symbol: config.symbol, chain: config.chain });
   }
   throw new TypeError("Provider does not use a REST snapshot");
 }
 
 function snapshotUrl(state) {
   if (state.config.provider === "strike_finance") return createStrikeL3SnapshotUrl(state.config.symbol);
-  if (state.config.provider === "alcor_exchange") return createAlcorSnapshotUrl(state.config.marketId);
+  if (state.config.provider === "alcor_exchange") return createAlcorSnapshotUrl(state.config.marketId, state.config.chain);
   return null;
 }
 
@@ -332,7 +335,7 @@ export class MpoFaeProviderSession {
     try {
       const url = config.provider === "lighter" ? LIGHTER_MARKET_WS_URL :
         config.provider === "strike_finance" ? STRIKE_L3_WS_URL :
-        config.provider === "alcor_exchange" ? ALCOR_TELOS_BOOK_WS_URL :
+        config.provider === "alcor_exchange" ? alcorBookWebSocketUrl(config.chain) :
         HIBACHI_V1_MARKET_WS_URL;
       socket = new this.WebSocketImpl(url);
       state.socket = socket;

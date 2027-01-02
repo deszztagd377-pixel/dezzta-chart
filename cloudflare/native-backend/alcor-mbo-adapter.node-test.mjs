@@ -79,6 +79,26 @@ test("Alcor subscription and snapshot URLs use the current Telos book API", asyn
   assert.equal(createAlcorSnapshotUrl(2), "https://api.alcor.exchange/telos/book/markets/2/book");
 });
 
+test("Alcor supports chain-specific WAX endpoints and venue identity", () => {
+  const { alcorBookWebSocketUrl, createAlcorSnapshotUrl, parseAlcorMboSnapshot, parseAlcorMboFrame } =
+    await import("./alcor-mbo-adapter.mjs");
+  assert.equal(alcorBookWebSocketUrl("wax"), "wss://api.alcor.exchange/wax/book/ws");
+  assert.equal(createAlcorSnapshotUrl(7, "wax"), "https://api.alcor.exchange/wax/book/markets/7/book");
+  const snapshot = parseAlcorMboSnapshot({
+    market_id: "7", seq: "100", orders: [
+      { id: "7001", owner: "maker", side: 0, price: "1.2", qty: "5", qty_rem: "3" },
+    ],
+  }, { marketId: 7, symbol: "POL-USDT", chain: "wax" });
+  assert.equal(snapshot.venue, "alcor:wax");
+  const event = parseAlcorMboFrame({
+    channel: "market:7", events: [
+      { type: 2, market_id: "7", seq: "101", time: 1797076855, id: "7002", owner: "maker", side: 0, price: "1.2", qty: "5", qty_rem: "5" },
+    ],
+  }, { marketId: 7, symbol: "POL-USDT", chain: "wax" })[0];
+  assert.equal(event.venue, "alcor:wax");
+  assert.throws(() => alcorBookWebSocketUrl("eos"), /Unsupported/);
+});
+
 test("Alcor snapshot excludes orders expired before the snapshot reference time", () => {
   const snapshot = parseAlcorMboSnapshot({
     market_id: "2", symbol: "TLOS-USDT", seq: "80",

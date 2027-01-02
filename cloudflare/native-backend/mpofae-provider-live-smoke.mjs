@@ -13,8 +13,8 @@ import {
   parseStrikeL3Frame,
 } from "./strike-l3-adapter.mjs";
 import {
-  ALCOR_TELOS_BOOK_REST_BASE_URL,
-  ALCOR_TELOS_BOOK_WS_URL,
+  alcorBookRestBaseUrl,
+  alcorBookWebSocketUrl,
   createAlcorSubscribeMessage,
   createAlcorSnapshotUrl,
   parseAlcorMboSnapshot,
@@ -25,7 +25,7 @@ import {
   createHibachiV1SubscribeRequest,
   parseHibachiV1MarketFrame,
 } from "./hibachi-market-adapter.mjs";
-import { selectAlcorDiagnosticMarket } from "./alcor-market-discovery.mjs";
+import { selectAlcorDiagnosticMarketAcrossChains } from "./alcor-market-discovery.mjs";
 
 const WINDOW_MS = 18_000;
 const FETCH_TIMEOUT_MS = 10_000;
@@ -222,24 +222,34 @@ async function probeProvider(provider) {
 
 async function probeAlcorProvider() {
   try {
-    const response = await fetch(ALCOR_TELOS_BOOK_REST_BASE_URL + "/markets", {
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-    if (!response.ok) throw new Error("Alcor market catalogue HTTP " + response.status);
-    const market = selectAlcorDiagnosticMarket(await response.json());
+    const chains = ["wax", "telos", "xpr"];
+    const catalogueResults = await Promise.all(chains.map(async chain => {
+      try {
+        const response = await fetch(alcorBookRestBaseUrl(chain) + "/markets", {
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return { chain, markets: await response.json() };
+      } catch (error) {
+        return { chain, error: String(error?.message ?? error).slice(0, 160) };
+      }
+    }));
+    const market = selectAlcorDiagnosticMarketAcrossChains(
+      catalogueResults.filter(item => Array.isArray(item.markets)),
+    );
     const provider = {
       provider: "alcor_exchange",
       symbol: market.symbol,
       marketType: "dex_spot",
-      venue: "alcor:telos",
+      venue: "alcor:" + market.chain,
       marketId: market.marketId,
-      url: ALCOR_TELOS_BOOK_WS_URL,
+      url: alcorBookWebSocketUrl(market.chain),
       subscriptions: [createAlcorSubscribeMessage(market.marketId)],
       isAck: frame => frame.ok === true && frame.channel === "market:" + market.marketId,
-      parse: raw => parseAlcorMboFrame(raw, { marketId: market.marketId, symbol: market.symbol }),
+      parse: raw => parseAlcorMboFrame(raw, { marketId: market.marketId, symbol: market.symbol, chain: market.chain }),
       snapshot: () => readSnapshot(
-        createAlcorSnapshotUrl(market.marketId),
-        body => parseAlcorMboSnapshot(body, { marketId: market.marketId, symbol: market.symbol }),
+        createAlcorSnapshotUrl(market.marketId, market.chain),
+        body => parseAlcorMboSnapshot(body, { marketId: market.marketId, symbol: market.symbol, chain: market.chain }),
       ),
     };
     const result = await probeProvider(provider);
@@ -247,8 +257,10 @@ async function probeAlcorProvider() {
       ...result,
       marketDiscovery: {
         status: "MARKET_SELECTED_FROM_LIVE_CATALOGUE",
+        chain: market.chain,
         dayTrades: market.dayTrades,
         dayQuoteVolumeRaw: market.dayQuoteVolumeRaw,
+        catalogueErrors: catalogueResults.filter(item => item.error).map(item => ({ chain: item.chain, error: item.error })),
       },
     };
   } catch (error) {
@@ -257,13 +269,13 @@ async function probeAlcorProvider() {
       provider: "alcor_exchange",
       symbol: null,
       marketType: "dex_spot",
-      venue: "alcor:telos",
+      venue: null,
       marketId: null,
       marketDiscovery: { status: "MARKET_DISCOVERY_FAILED", error: reason },
       restSnapshot: { status: "MARKET_DISCOVERY_FAILED", error: reason },
       websocket: {
         provider: "alcor_exchange",
-        websocketUrl: ALCOR_TELOS_BOOK_WS_URL,
+        websocketUrl: null,
         handshake: "NOT_STARTED",
         subscriptionAck: false,
         actualEventCount: 0,

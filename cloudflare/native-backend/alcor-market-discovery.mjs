@@ -1,3 +1,5 @@
+const ALCOR_BOOK_CHAINS = new Set(["telos", "wax", "xpr"]);
+
 function counter(value) {
   if (typeof value !== "string" && typeof value !== "number") return null;
   const text = String(value);
@@ -9,7 +11,9 @@ function active(value) {
   return value === false || value === 0 || value === "0";
 }
 
-export function selectAlcorDiagnosticMarket(markets) {
+export function selectAlcorDiagnosticMarket(markets, chain = "telos") {
+  const normalizedChain = typeof chain === "string" ? chain.trim().toLowerCase() : "";
+  if (!ALCOR_BOOK_CHAINS.has(normalizedChain)) throw new TypeError("Unsupported Alcor order-book chain");
   if (!Array.isArray(markets)) throw new TypeError("Alcor market catalogue must be an array");
   const candidates = [];
   for (const market of markets) {
@@ -35,9 +39,32 @@ export function selectAlcorDiagnosticMarket(markets) {
   const selected = candidates[0];
   if (!selected) throw new Error("Alcor catalogue has no active market with reported 24-hour trades");
   return Object.freeze({
+    chain: normalizedChain,
     marketId: selected.marketId,
     symbol: selected.symbol,
     dayTrades: selected.trades.toString(),
     dayQuoteVolumeRaw: selected.quoteVolume.toString(),
   });
+}
+
+export function selectAlcorDiagnosticMarketAcrossChains(catalogues) {
+  if (!Array.isArray(catalogues)) throw new TypeError("Alcor chain catalogues must be an array");
+  const selected = [];
+  for (const catalogue of catalogues) {
+    if (!catalogue || typeof catalogue !== "object" || !Array.isArray(catalogue.markets)) continue;
+    try {
+      selected.push(selectAlcorDiagnosticMarket(catalogue.markets, catalogue.chain));
+    } catch {
+      // One chain with no active markets must not suppress another chain's live market.
+    }
+  }
+  selected.sort((a, b) => {
+    const aTrades = BigInt(a.dayTrades);
+    const bTrades = BigInt(b.dayTrades);
+    if (aTrades !== bTrades) return aTrades > bTrades ? -1 : 1;
+    if (a.chain !== b.chain) return a.chain < b.chain ? -1 : 1;
+    return BigInt(a.marketId) < BigInt(b.marketId) ? -1 : 1;
+  });
+  if (!selected.length) throw new Error("No Alcor order-book chain has an active market with reported 24-hour trades");
+  return selected[0];
 }

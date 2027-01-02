@@ -3,17 +3,39 @@ import {
   providerTimestampMs, freezeProviderEvent, assertExpectedSymbol, providerSymbol,
 } from "./provider-adapter-primitives.mjs";
 
-export const ALCOR_TELOS_BOOK_REST_BASE_URL = "https://api.alcor.exchange/telos/book";
-export const ALCOR_TELOS_BOOK_WS_URL = "wss://api.alcor.exchange/telos/book/ws";
+const ALCOR_BOOK_CHAINS = new Set(["telos", "wax", "xpr"]);
+
+export function normalizeAlcorChain(chain = "telos") {
+  const normalized = typeof chain === "string" ? chain.trim().toLowerCase() : "";
+  if (!ALCOR_BOOK_CHAINS.has(normalized)) throw new TypeError("Unsupported Alcor order-book chain");
+  return normalized;
+}
+
+export function alcorChainFromVenue(venue) {
+  const match = /^alcor:(telos|wax|xpr)$/.exec(String(venue ?? ""));
+  if (!match) throw new TypeError("Alcor venue must identify telos, wax, or xpr");
+  return match[1];
+}
+
+export function alcorBookRestBaseUrl(chain = "telos") {
+  return "https://api.alcor.exchange/" + normalizeAlcorChain(chain) + "/book";
+}
+
+export function alcorBookWebSocketUrl(chain = "telos") {
+  return "wss://api.alcor.exchange/" + normalizeAlcorChain(chain) + "/book/ws";
+}
+
+export const ALCOR_TELOS_BOOK_REST_BASE_URL = alcorBookRestBaseUrl("telos");
+export const ALCOR_TELOS_BOOK_WS_URL = alcorBookWebSocketUrl("telos");
 
 export function createAlcorSubscribeMessage(marketId) {
   const id = providerUint(marketId, "Alcor market id");
   return Object.freeze({ op: "subscribe", channel: "market:" + id });
 }
 
-export function createAlcorSnapshotUrl(marketId) {
+export function createAlcorSnapshotUrl(marketId, chain = "telos") {
   const id = providerUint(marketId, "Alcor market id");
-  return ALCOR_TELOS_BOOK_REST_BASE_URL + "/markets/" + id + "/book";
+  return alcorBookRestBaseUrl(chain) + "/markets/" + id + "/book";
 }
 
 const EVENT_TYPES = new Map([
@@ -22,8 +44,9 @@ const EVENT_TYPES = new Map([
   [8, "order_reduced"], [9, "deposit"], [10, "withdraw"], [11, "trigger_requeued"], [12, "swap"],
 ]);
 
-export function parseAlcorMboSnapshot(input, { marketId, symbol, nowSeconds = Math.floor(Date.now() / 1000) }) {
+export function parseAlcorMboSnapshot(input, { marketId, symbol, chain = "telos", nowSeconds = Math.floor(Date.now() / 1000) }) {
   const snapshot = decodeProviderFrame(input, "Alcor book snapshot");
+  const venue = "alcor:" + normalizeAlcorChain(chain);
   if (snapshot.market_id !== undefined && String(snapshot.market_id) !== String(marketId)) {
     throw new TypeError("Alcor snapshot market mismatch");
   }
@@ -51,7 +74,7 @@ export function parseAlcorMboSnapshot(input, { marketId, symbol, nowSeconds = Ma
     });
   }).filter(Boolean);
   return freezeProviderEvent({
-    type: "book_snapshot", provider: "alcor_exchange", venue: "alcor:telos",
+    type: "book_snapshot", provider: "alcor_exchange", venue,
     marketType: "dex_spot", marketId: String(marketId), symbol: actualSymbol,
     sequence: providerUint(snapshot.seq, "Alcor snapshot sequence"),
     orders, orderGranularity: "individual_orders",
@@ -64,11 +87,12 @@ export function isAlcorSubscriptionAck(input, marketId) {
   return frame.ok === true && frame.channel === "market:" + id;
 }
 
-export function parseAlcorMboFrame(input, { marketId, symbol }) {
+export function parseAlcorMboFrame(input, { marketId, symbol, chain = "telos" }) {
   const frame = decodeProviderFrame(input, "Alcor MBO");
   const actualSymbol = providerSymbol(symbol, "expected Alcor symbol");
+  const venue = "alcor:" + normalizeAlcorChain(chain);
   if (frame.op === "resync") return [freezeProviderEvent({
-    type: "book_reset", provider: "alcor_exchange", venue: "alcor:telos",
+    type: "book_reset", provider: "alcor_exchange", venue,
     marketType: "dex_spot", marketId: String(marketId), symbol: actualSymbol,
     sequence: null, blockNumber: frame.block === undefined ? null : providerUint(frame.block, "Alcor resync block"),
     reason: "chain_resync",
@@ -86,7 +110,7 @@ export function parseAlcorMboFrame(input, { marketId, symbol }) {
     if (!eventName) throw new TypeError("Unsupported Alcor event type");
     const common = {
       provider: "alcor_exchange",
-      venue: "alcor:telos",
+      venue,
       marketType: "dex_spot",
       marketId: String(marketId),
       symbol: actualSymbol,

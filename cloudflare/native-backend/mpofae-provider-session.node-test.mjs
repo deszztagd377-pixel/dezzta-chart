@@ -61,6 +61,7 @@ function makeSession(provider, options = {}) {
   controlSocket.readyState = 1;
   FakeUpstreamSocket.instances = [];
   let snapshotFetches = 0;
+  let snapshotUrl = null;
   const session = new MpoFaeProviderSession({
     downstreamSocket,
     controlSocket,
@@ -268,7 +269,7 @@ test("MPOFAE Strike OFF aborts an in-flight trade backfill before any post-OFF e
 
 test("MPOFAE Alcor session seeds the Telos DEX book and preserves venue sequence", async () => {
   const snapshot = {
-    market_id: "2", symbol: "TLOS-USDT", seq: "80",
+    market_id: "7", symbol: "POL-USDT", seq: "80",
     orders: [{ id: "9001", owner: "maker", side: 0, price: "1.25", qty: "5", qty_rem: "3", created_at: 1797076850 }],
   };
   const downstreamSocket = new FakeSocket("downstream");
@@ -278,32 +279,35 @@ test("MPOFAE Alcor session seeds the Telos DEX book and preserves venue sequence
   FakeUpstreamSocket.instances = [];
   let snapshotFetches = 0;
   const session = new MpoFaeProviderSession({
-    downstreamSocket, controlSocket, canonicalInstrumentId: "TLOS-USDT",
+    downstreamSocket, controlSocket, canonicalInstrumentId: "POL-USDT",
     providers: [{
-      provider: "alcor_exchange", marketId: "2", symbol: "TLOS-USDT", marketType: "dex_spot",
-      venue: "alcor:telos", sequenceMode: "consecutive",
+      provider: "alcor_exchange", marketId: "7", symbol: "POL-USDT", marketType: "dex_spot",
+      venue: "alcor:wax", sequenceMode: "consecutive",
     }],
     WebSocketImpl: FakeUpstreamSocket,
-    fetchImpl: async () => {
+    fetchImpl: async url => {
+      snapshotUrl = String(url);
       snapshotFetches += 1;
       return { ok: true, json: async () => snapshot };
     },
     now: () => 1797076850000, ...timers(),
   }).start();
   const upstream = FakeUpstreamSocket.instances[0];
+  assert.equal(upstream.url, "wss://api.alcor.exchange/wax/book/ws");
   upstream.open();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(snapshotFetches, 0, "Alcor snapshot must wait for subscription ACK");
   upstream.message({ ok: true, channel: "market:2" });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(snapshotFetches, 1);
+  assert.equal(snapshotUrl, "https://api.alcor.exchange/wax/book/markets/7/book");
   upstream.message({
-    channel: "market:2", block: 100,
-    events: [{ type: 2, market_id: "2", seq: "81", time: 1797076851, id: "9002", owner: "maker", side: 0, price: "1.25", qty: "5", qty_rem: "5" }],
+    channel: "market:7", block: 100,
+    events: [{ type: 2, market_id: "7", seq: "81", time: 1797076851, id: "9002", owner: "maker", side: 0, price: "1.25", qty: "5", qty_rem: "5" }],
   });
   const events = downstreamSocket.sent.map(value => JSON.parse(value)).filter(value => value.type === "market_data");
   assert.deepEqual(events.map(value => value.event.type), ["book_snapshot", "mbo_order_event"]);
-  assert.equal(events[1].venue, "alcor:telos");
+  assert.equal(events[1].venue, "alcor:wax");
   assert.equal(events[1].sequenceIntegrity, "sequence_validated");
   await session.stop("test_complete");
 });
