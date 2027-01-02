@@ -2431,3 +2431,12 @@ This section supersedes the earlier pre-deploy notes in this file. The code/test
 - Exact-head CI on `19839ee`: Automated Tests #53242042568 PENDING; Android APK #53242042572 PENDING; cek-selesai #53242042578 IN PROGRESS; Full Git History Secret Audit #53242042585 IN PROGRESS.
 - Deploy chain #53241933700 failed only because its exact-commit prerequisite run #53241933785 was CANCELLED by a subsequent push; deploy and public WSS verification jobs were skipped. This is not a reported source test failure.
 - Stage 1 remains OPEN/RED. Global GLPE for the currently mounted Binance Spot target will correctly remain WAIT until matching Spot sources exist; the UI still needs instrument selection across FX, Metals and Indices CFD.
+
+
+## 2 Jan continuation cycle — GLPE regression assertion correction
+
+- Reviewed the new market-type isolation test against the actual `GlpeEvaluation` return contract. Invalidators belong to `components.F.invalidators`, not `decision.invalidators`.
+- Corrected the test assertion accordingly; no production logic change. Commit: `a17e0a24ec3df7227421cfa295630f8a8c89039f`.
+- Exact-head CI: Automated Tests #53242121991 PENDING; Android APK #53242122007 PENDING; Full Git History Secret Audit #53242122038 IN PROGRESS; cek-selesai #53242122020 QUEUED.
+- Earlier audit and `cek-selesai` on source code commit `19839ee` both succeeded; current head reruns them after the test-only correction.
+- Stage 1 remains OPEN/RED.
