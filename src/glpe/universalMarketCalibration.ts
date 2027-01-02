@@ -20,6 +20,15 @@ export interface MarketCalibrationProfile {
   contractSize?: string;
   contractMultiplier?: string;
   tickValue?: string;
+  minPrice?: string;
+  maxPrice?: string;
+  minQuantity?: string;
+  maxQuantity?: string;
+  minNotional?: string;
+  marketQuantityIncrement?: string;
+  marketMinQuantity?: string;
+  marketMaxQuantity?: string;
+  marketStatus?: string;
   timestampUnit?: ProviderTimestampUnit;
   maxQuoteAgeMs?: number;
   maxFutureSkewMs?: number;
@@ -36,6 +45,8 @@ export interface MarketCalibrationRegistry {
   exchanges?: Record<string, MarketCalibrationProfile>;
   brokers?: Record<string, MarketCalibrationProfile>;
   instruments?: Record<string, MarketCalibrationProfile>;
+  /** Exact provider + exchange + broker + canonical instrument override. */
+  sourceInstruments?: Record<string, MarketCalibrationProfile>;
 }
 
 export interface MarketCalibrationIdentity {
@@ -63,7 +74,7 @@ export interface MarketQuoteInput extends MarketCalibrationIdentity {
 }
 
 export interface ResolvedMarketCalibration extends MarketCalibrationProfile {
-  resolution: readonly ("asset_class" | "provider" | "exchange" | "broker" | "instrument")[];
+  resolution: readonly ("asset_class" | "provider" | "exchange" | "broker" | "instrument" | "source_instrument")[];
 }
 
 export interface MarketQuoteCalibration {
@@ -102,6 +113,39 @@ function key(value: string | null | undefined): string {
   return (value ?? "").trim().toLowerCase();
 }
 
+/**
+ * Stable source-specific key. A canonical instrument can have different tick,
+ * lot and contract specifications on different providers, exchanges or brokers.
+ */
+export function marketCalibrationSourceKey(identity: MarketCalibrationIdentity): string {
+  const provider = key(identity.provider);
+  const instrument = key(identity.instrumentId);
+  if (!provider || !instrument) throw new TypeError("Calibration source identity requires provider and instrumentId");
+  return JSON.stringify([provider, key(identity.exchange), key(identity.broker), instrument]);
+}
+
+export interface SourceInstrumentCalibrationEntry {
+  identity: MarketCalibrationIdentity;
+  profile: MarketCalibrationProfile;
+}
+
+export function buildSourceInstrumentCalibrationRegistry(
+  entries: readonly SourceInstrumentCalibrationEntry[],
+): MarketCalibrationRegistry {
+  const sourceInstruments: Record<string, MarketCalibrationProfile> = {};
+  for (const entry of entries) {
+    if (!entry || !entry.identity || !entry.profile || typeof entry.profile !== "object" || Array.isArray(entry.profile)) {
+      throw new TypeError("Source instrument calibration entry is invalid");
+    }
+    const sourceKey = marketCalibrationSourceKey(entry.identity);
+    if (Object.prototype.hasOwnProperty.call(sourceInstruments, sourceKey)) {
+      throw new RangeError("Duplicate source instrument calibration identity");
+    }
+    sourceInstruments[sourceKey] = Object.freeze({ ...entry.profile });
+  }
+  return Object.freeze({ sourceInstruments: Object.freeze(sourceInstruments) });
+}
+
 function profileAt(
   source: Record<string, MarketCalibrationProfile> | undefined,
   identity: string | null | undefined,
@@ -124,6 +168,7 @@ export function resolveMarketCalibration(
     ["exchange", profileAt(registry.exchanges, identity.exchange)],
     ["broker", profileAt(registry.brokers, identity.broker)],
     ["instrument", profileAt(registry.instruments, identity.instrumentId)],
+    ["source_instrument", registry.sourceInstruments?.[marketCalibrationSourceKey(identity)]],
   ];
   const resolved: MarketCalibrationProfile = {};
   const resolution: ResolvedMarketCalibration["resolution"][number][] = [];
@@ -471,6 +516,177 @@ export function marketCalibrationProfileFromBiQuoteSymbol(
   if (tickValue) profile.tickValue = tickValue;
   if (contractSize) profile.contractSize = contractSize;
   return Object.freeze(profile);
+}
+
+type ProviderMetadataRecord = Record<string, unknown>;
+
+function metadataRecord(value: unknown, label: string): ProviderMetadataRecord {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new TypeError(label + " must be an object");
+  }
+  return value as ProviderMetadataRecord;
+}
+
+function requiredMetadataDecimal(value: unknown, label: string): string {
+  const text = typeof value === "number" && Number.isFinite(value) ? String(value) : value;
+  if (typeof text !== "string" || !/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(text) || finitePositive(text) === null) {
+    throw new RangeError(label + " must be a positive exact decimal string");
+  }
+  return text;
+}
+
+function optionalMetadataDecimal(value: unknown, label: string): string | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  const text = typeof value === "number" && Number.isFinite(value) ? String(value) : value;
+  if (typeof text !== "string" || !/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(text)) {
+    throw new RangeError(label + " must be an exact decimal string");
+  }
+  return finitePositive(text) === null ? undefined : text;
+}
+
+function optionalMetadataScale(value: unknown, label: string): number | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 || value > 24) {
+    throw new RangeError(label + " must be an integer from 0 to 24");
+  }
+  return value;
+}
+
+function metadataFilter(filters: unknown, filterType: string): ProviderMetadataRecord | undefined {
+  if (!Array.isArray(filters)) throw new TypeError("Provider filters must be an array");
+  const found = filters.find(item => {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) return false;
+    return (item as ProviderMetadataRecord).filterType === filterType;
+  });
+  return found ? metadataRecord(found, filterType + " filter") : undefined;
+}
+
+/** Binance Spot exchangeInfo filters are symbol-specific trading rules. */
+export function marketCalibrationProfileFromBinanceSpotSymbol(symbol: unknown): MarketCalibrationProfile {
+  const row = metadataRecord(symbol, "Binance Spot symbol");
+  const filters = row.filters;
+  const priceFilter = metadataFilter(filters, "PRICE_FILTER");
+  const lotFilter = metadataFilter(filters, "LOT_SIZE");
+  const marketLotFilter = metadataFilter(filters, "MARKET_LOT_SIZE");
+  const notionalFilter = metadataFilter(filters, "NOTIONAL") ?? metadataFilter(filters, "MIN_NOTIONAL");
+  if (!priceFilter || !lotFilter) throw new RangeError("Binance Spot PRICE_FILTER and LOT_SIZE are required");
+  const tickSize = requiredMetadataDecimal(priceFilter.tickSize, "Binance tickSize");
+  const quantityIncrement = requiredMetadataDecimal(lotFilter.stepSize, "Binance LOT_SIZE stepSize");
+  const profile: MarketCalibrationProfile = {
+    tickSize,
+    pricePrecision: decimalPrecision(tickSize) ?? undefined,
+    quantityIncrement,
+    quantityPrecision: decimalPrecision(quantityIncrement) ?? undefined,
+    minPrice: optionalMetadataDecimal(priceFilter.minPrice, "Binance minPrice"),
+    maxPrice: optionalMetadataDecimal(priceFilter.maxPrice, "Binance maxPrice"),
+    minQuantity: optionalMetadataDecimal(lotFilter.minQty, "Binance minQty"),
+    maxQuantity: optionalMetadataDecimal(lotFilter.maxQty, "Binance maxQty"),
+    minNotional: optionalMetadataDecimal(notionalFilter?.minNotional ?? notionalFilter?.notional, "Binance minNotional"),
+    marketQuantityIncrement: optionalMetadataDecimal(marketLotFilter?.stepSize, "Binance MARKET_LOT_SIZE stepSize"),
+    marketMinQuantity: optionalMetadataDecimal(marketLotFilter?.minQty, "Binance MARKET_LOT_SIZE minQty"),
+    marketMaxQuantity: optionalMetadataDecimal(marketLotFilter?.maxQty, "Binance MARKET_LOT_SIZE maxQty"),
+    marketStatus: typeof row.status === "string" ? row.status : undefined,
+    depthSemantics: "L2",
+  };
+  return Object.freeze(Object.fromEntries(Object.entries(profile).filter(([, value]) => value !== undefined)) as MarketCalibrationProfile);
+}
+
+/**
+ * Lighter's supported_*_decimals describe supported order precision; price_decimals
+ * and size_decimals are order integer-scaling metadata. Market-data frames themselves
+ * carry decimal strings, so this mapper deliberately does not enable integer scaling
+ * or infer a tick size.
+ */
+export function marketCalibrationProfileFromLighterMarket(detail: unknown): MarketCalibrationProfile {
+  const row = metadataRecord(detail, "Lighter market detail");
+  const pricePrecision = optionalMetadataScale(row.supported_price_decimals, "Lighter supported_price_decimals");
+  const quantityPrecision = optionalMetadataScale(row.supported_size_decimals, "Lighter supported_size_decimals");
+  return Object.freeze({
+    ...(pricePrecision === undefined ? {} : { pricePrecision }),
+    ...(quantityPrecision === undefined ? {} : { quantityPrecision }),
+    ...(typeof row.status === "string" ? { marketStatus: row.status } : {}),
+    depthSemantics: "L2",
+  });
+}
+
+/** Strike market rules may be supplied by /v2/markets and /v2/exchangeInfo. */
+export function marketCalibrationProfileFromStrikeMarket(
+  market: unknown,
+  exchangeInfoSymbol?: unknown,
+): MarketCalibrationProfile {
+  const row = metadataRecord(market, "Strike market");
+  const info = exchangeInfoSymbol === undefined ? {} : metadataRecord(exchangeInfoSymbol, "Strike exchangeInfo symbol");
+  const filters = info.filters;
+  const priceFilter = filters === undefined ? undefined : metadataFilter(filters, "PRICE_FILTER");
+  const lotFilter = filters === undefined ? undefined : metadataFilter(filters, "LOT_SIZE");
+  const marketLotFilter = filters === undefined ? undefined : metadataFilter(filters, "MARKET_LOT_SIZE");
+  const notionalFilter = filters === undefined ? undefined : metadataFilter(filters, "MIN_NOTIONAL");
+  const tickSize = optionalMetadataDecimal(row.order_tick_price, "Strike order_tick_price") ??
+    optionalMetadataDecimal(priceFilter?.tickSize, "Strike PRICE_FILTER tickSize");
+  const quantityIncrement = optionalMetadataDecimal(row.order_limit_step_size, "Strike order_limit_step_size") ??
+    optionalMetadataDecimal(lotFilter?.stepSize, "Strike LOT_SIZE stepSize");
+  if (!tickSize || !quantityIncrement) throw new RangeError("Strike tick size and limit step size are required");
+  const profile: MarketCalibrationProfile = {
+    tickSize,
+    pricePrecision: optionalMetadataScale(info.pricePrecision, "Strike pricePrecision") ?? decimalPrecision(tickSize) ?? undefined,
+    quantityIncrement,
+    quantityPrecision: optionalMetadataScale(info.quantityPrecision, "Strike quantityPrecision") ?? decimalPrecision(quantityIncrement) ?? undefined,
+    minPrice: optionalMetadataDecimal(priceFilter?.minPrice, "Strike minPrice"),
+    maxPrice: optionalMetadataDecimal(priceFilter?.maxPrice, "Strike maxPrice"),
+    minQuantity: optionalMetadataDecimal(row.order_limit_min_size ?? lotFilter?.minQty, "Strike minimum limit quantity"),
+    maxQuantity: optionalMetadataDecimal(row.order_limit_max_size ?? lotFilter?.maxQty, "Strike maximum limit quantity"),
+    minNotional: optionalMetadataDecimal(row.order_min_notional ?? notionalFilter?.notional, "Strike min notional"),
+    marketQuantityIncrement: optionalMetadataDecimal(row.order_market_step_size ?? marketLotFilter?.stepSize, "Strike market step size"),
+    marketMinQuantity: optionalMetadataDecimal(row.order_market_min_size ?? marketLotFilter?.minQty, "Strike market min size"),
+    marketMaxQuantity: optionalMetadataDecimal(row.order_market_max_size ?? marketLotFilter?.maxQty, "Strike market max size"),
+    marketStatus: typeof row.status === "string" ? row.status : undefined,
+  };
+  return Object.freeze(Object.fromEntries(Object.entries(profile).filter(([, value]) => value !== undefined)) as MarketCalibrationProfile);
+}
+
+/** Alcor price/tick units are quote-minimal-units per lot; quantities are lots. */
+export function marketCalibrationProfileFromAlcorMarket(market: unknown): MarketCalibrationProfile {
+  const row = metadataRecord(market, "Alcor market");
+  const base = metadataRecord(row.base, "Alcor base token");
+  const quote = metadataRecord(row.quote, "Alcor quote token");
+  const lotSize = requiredMetadataDecimal(row.lot_size, "Alcor lot_size");
+  const tickSize = requiredMetadataDecimal(row.tick_size, "Alcor tick_size");
+  const baseDecimals = optionalMetadataScale(base.precision, "Alcor base precision");
+  const quoteDecimals = optionalMetadataScale(quote.precision, "Alcor quote precision");
+  if (baseDecimals === undefined || quoteDecimals === undefined) {
+    throw new RangeError("Alcor base and quote token precision are required");
+  }
+  const profile = createAlcorCalibrationProfile({ lotSize, tickSize, baseDecimals, quoteDecimals });
+  const minNotionalRaw = optionalMetadataDecimal(row.min_notional, "Alcor min_notional");
+  const minNotional = minNotionalRaw
+    ? normalizeMarketPrice(minNotionalRaw, { priceEncoding: "integer_scaled", priceDecimals: quoteDecimals }) ?? undefined
+    : undefined;
+  return Object.freeze({
+    ...profile,
+    ...(minNotional ? { minNotional } : {}),
+    ...(row.paused === 0 || row.paused === false ? { marketStatus: "active" } :
+      row.paused === 1 || row.paused === true ? { marketStatus: "paused" } : {}),
+    depthSemantics: "MBO_L3",
+  });
+}
+
+/** Hibachi public exchange-info contract fields are decimal strings. */
+export function marketCalibrationProfileFromHibachiContract(contract: unknown): MarketCalibrationProfile {
+  const row = metadataRecord(contract, "Hibachi contract");
+  const tickSize = requiredMetadataDecimal(row.tick_size, "Hibachi tick_size");
+  const quantityIncrement = requiredMetadataDecimal(row.step_size, "Hibachi step_size");
+  const underlyingDecimals = optionalMetadataScale(row.underlying_decimals, "Hibachi underlying_decimals");
+  const profile: MarketCalibrationProfile = {
+    tickSize,
+    pricePrecision: decimalPrecision(tickSize) ?? undefined,
+    quantityIncrement,
+    quantityPrecision: underlyingDecimals ?? decimalPrecision(quantityIncrement) ?? undefined,
+    minQuantity: optionalMetadataDecimal(row.min_order_size, "Hibachi min_order_size"),
+    minNotional: optionalMetadataDecimal(row.min_notional, "Hibachi min_notional"),
+    marketStatus: typeof row.status === "string" ? row.status : undefined,
+    depthSemantics: "L2",
+  };
+  return Object.freeze(Object.fromEntries(Object.entries(profile).filter(([, value]) => value !== undefined)) as MarketCalibrationProfile);
 }
 
 export function buildMarketCalibrationRegistry(
