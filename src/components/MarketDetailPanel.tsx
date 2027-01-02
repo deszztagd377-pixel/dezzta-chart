@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { Activity, ArrowUpRight, BarChart3, BookOpen, ChevronDown, ChevronRight, CircleHelp, Droplets, Gauge, Layers, PlayCircle, RadioTower, ShieldCheck, Waves, Wrench } from 'lucide-react';
 import type { SpotInstrument } from '../services/spotMarketDataClient';
+import type { BiquoteInstrument, BiquoteQuoteEvent } from '../services/biquoteQuoteClient';
 import GlpeAnalysisPanel from "./GlpeAnalysisPanel";
 import { useSpotMarketDataSeriesSnapshot } from '../services/spotMarketDataSeriesStore';
 import './MarketDetailPanel.css';
 
-interface Props { pairLabel: string | null; spotInstrument: SpotInstrument | null; onOpenWatchlist: () => void; onBackToChart?: () => void; }
+interface Props { pairLabel: string | null; spotInstrument: SpotInstrument | null; biquoteInstrument?: BiquoteInstrument | null; biquoteQuote?: BiquoteQuoteEvent | null; onOpenWatchlist: () => void; onBackToChart?: () => void; }
 type AnalysisTab = 'analysis' | 'tools' | 'studies' | 'more';
 
 const modules = [
@@ -49,7 +50,7 @@ const SpotCandleSnapshot: React.FC<{ instrument: SpotInstrument }> = ({ instrume
   );
 };
 
-const MarketDetailPanel: React.FC<Props> = ({ pairLabel, spotInstrument, onOpenWatchlist }) => {
+const MarketDetailPanel: React.FC<Props> = ({ pairLabel, spotInstrument, biquoteInstrument = null, biquoteQuote = null, onOpenWatchlist }) => {
   const [tab, setTab] = useState<AnalysisTab>('analysis');
   const [selectedModule, setSelectedModule] = useState<string | null>(null);
   const [insightExpanded, setInsightExpanded] = useState(false);
@@ -78,7 +79,7 @@ const MarketDetailPanel: React.FC<Props> = ({ pairLabel, spotInstrument, onOpenW
         <button type="button" onClick={onOpenWatchlist}>Open Watchlist <ArrowUpRight size={14}/></button>
       </div>}
       {spotInstrument && <SpotCandleSnapshot instrument={spotInstrument}/>}
-      <GlpeAnalysisPanel instrument={spotInstrument} />
+      <GlpeAnalysisPanel instrument={spotInstrument} biquoteInstrument={biquoteInstrument} biquoteQuote={biquoteQuote} />
 
       <div className={`pair-detail__feature-grid ${tab === "analysis" ? "pair-detail__feature-grid--shortcuts" : ""}`}>
         {displayedModules.map(({ title, detail, icon: Icon }) => (
