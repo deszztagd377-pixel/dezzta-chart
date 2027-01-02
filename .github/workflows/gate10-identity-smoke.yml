@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      BASE_URL: ${{ vars.GATE10_AUTH_BASE_URL }}
+      BASE_URL: ${{ vars.GATE10_AUTH_BASE_URL || 'https://dezzta-chart-http-ingress.deszztagd377.workers.dev' }}
       TOKEN_OWNER: ${{ secrets.GATE10_AUTH_OWNER_TOKEN }}
       TOKEN_OTHER: ${{ secrets.GATE10_AUTH_OTHER_TOKEN }}
       TOKEN_REVOKED: ${{ secrets.GATE10_AUTH_REVOKED_TOKEN }}

@@ -14,6 +14,10 @@ test("Gate 10 identity smoke is manual, read-only, HTTPS-only, and enforces TLS 
   assert.doesNotMatch(workflow, /\/v1\/owner\/websocket\/server"[^\n]*POST|--request POST|--data/);
 });
 
+test("Gate 10 identity smoke defaults to the canonical production HTTP ingress", () => {
+  assert.ok(workflow.includes("BASE_URL: ${{ vars.GATE10_AUTH_BASE_URL || 'https://dezzta-chart-http-ingress.deszztagd377.workers.dev' }}"));
+});
+
 test("Gate 10 identity smoke checks owner, non-owner, missing, malformed, revoked and expired tokens", () => {
   for (const name of ["GATE10_AUTH_OWNER_TOKEN", "GATE10_AUTH_OTHER_TOKEN", "GATE10_AUTH_REVOKED_TOKEN", "GATE10_AUTH_EXPIRED_TOKEN"]) {
     assert.ok(workflow.includes(name), `missing required secret ${name}`);
