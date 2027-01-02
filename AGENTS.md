@@ -498,3 +498,34 @@ Keputusan pemilik proyek yang berlaku:
 - Keep legacy cTrader shutdown confirmation separate from active provider status. cTrader is not an active feed.
 - Production smoke and deploy workflows must use the server-wide admin endpoint, not the user-scoped OFF endpoint.
 - Sequence guard tests passed on commit e75b73e. Four direct REST checks (Lighter catalogue, Strike L3 snapshot, Alcor book snapshot, Hibachi inventory) returned valid source data; these do not prove WSS or redistribution rights.
+
+
+---
+
+# OWNER MASTER ENGINEERING DIRECTIVE — 2 JANUARY 2027
+
+This addendum records the latest owner-provided Master Engineering & AI Continuation Prompt and mandatory deadline directive. It supplements, and does not delete, the historical DZT-LURUS-1-6 record above.
+
+## Controlling architecture and product boundaries
+- DEZZTA CHART is an Android market-intelligence/order-flow analysis terminal, not a broker, transaction execution platform, automated trading system, or substitute for the user's decision.
+- MPOFAE remains the multi-provider aggregation foundation. GLPE remains the universal Global-to-Local Precision Entry analysis engine integrated with MPOFAE.
+- Fixed six-provider roster: Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader is retired and must not be reactivated. The four Indonesia crypto sources are Indodax, FLOQ, Pluang and Binance.
+- Preserve all 25 indicators and the three modes: GLOBAL, INDONESIA, PRECISION MODE ENTRY FOR INDONESIA. Capability and calculation status must be explicit per asset class/instrument/provider; never promote unsupported inputs to live indicators.
+- Preserve venue-specific order books and source attribution. Never mix Spot, perpetual, futures, CFD or underlying data as if they were identical. No synthetic market data may be represented as real.
+- Zero-cost is mandatory: Rp0, no paid plans, VPS, trials that can charge, billing activation or payment methods. Unverified redistribution rights remain BLOCKED — RIGHTS VERIFICATION.
+
+## Mandatory owner deadlines — effective 2 January 2027
+- By 5 January 2027: Stage 1, Stage 2 and Stage 3 must satisfy their original repository acceptance criteria.
+- By 7 January 2027: Stage 4, Stage 5 and Stage 6 must satisfy their original repository acceptance criteria.
+- These dates do not authorize reducing scope, changing acceptance criteria, skipping dependencies, inventing stages, or claiming unverified completion.
+- Preserve the original Stage 1–6 names, order and acceptance criteria. Stage A–F are GLPE analysis components, not engineering stages.
+- Work Stage 1 first. Do not close or bypass Stage 1 gates. Stage 2–6 may proceed only to the extent permitted by the existing dependency/acceptance rules; no downstream stage may be falsely marked complete while a prerequisite remains open.
+
+## Execution and evidence
+- Use parallel work only for independent paths with non-overlapping edits/contracts. Preserve GREEN work and fix regressions at root cause.
+- Distinguish source documentation, REST, WSS handshake, real WSS event, adapter implementation, adapter integration, automated tests, production deployment, Android E2E and physical-device E2E.
+- Every GREEN claim requires exact commit, files, relevant test command/result and integration evidence appropriate to the claim. CI/build success alone never closes a feature or stage.
+- Keep STATUS.md and status.json consistent with repository reality. Do not alter acceptance criteria or status data to manufacture progress.
+- User-scoped feed lifecycle remains mandatory: one selected pair, stop old stream before new, exit closes streaming, manual OFF persists and no silent restart.
+
+This 2 January 2027 owner directive supersedes earlier deadline dates in historical prompt copies. The explicit cTrader retirement and six-provider roster above supersede any historical cTrader acceptance text. Historical records remain preserved for auditability.

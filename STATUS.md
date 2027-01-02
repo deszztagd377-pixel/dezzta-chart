@@ -2566,3 +2566,38 @@ This section supersedes the earlier pre-deploy notes in this file. The code/test
 - Production WSS run [#53248016418](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53248016418) was tied to older commit `1aaf7b9`, not `be36dff`. Its exact-commit gate failed because the Automated Tests run for `1aaf7b9` was cancelled by subsequent commits. Deployment and authenticated live probes were skipped. This is fail-closed behavior, not proof of a production deployment failure on current code and not evidence that secrets are missing.
 - No production deployment or Worker→APK same-event proof is claimed. An exact-head production dispatch has not been performed.
 - Stage 1 remains OPEN/RED. S1-e remains YELLOW because physical-device E2E is absent; S1-f remains YELLOW because live OFF failure injection and physical-device lifecycle evidence are absent; S1-g remains YELLOW because exact-head production deployment and the other acceptance gates are incomplete.
+
+
+---
+
+# OWNER DEADLINE DIRECTIVE & EXACT-HEAD CHECKPOINT — 2 JANUARY 2027
+
+**Mandatory deadlines (owner instruction):** Stage 1–3 by **5 January 2027**; Stage 4–6 by **7 January 2027**. Original Stage 1–6 acceptance criteria remain unchanged. No stage skipping, scope reduction, synthetic data, false GREEN, or cTrader reactivation.
+
+**Architecture invariants:** MPOFAE + universal GLPE; fixed provider roster Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi; cTrader retired; 25 indicators retained; GLOBAL / INDONESIA / PRECISION MODE ENTRY FOR INDONESIA; Indonesia crypto sources Indodax, FLOQ, Pluang and Binance; zero-cost Rp0; rights uncertainty remains BLOCKED.
+
+## Repository state read-back
+- Branch: `work/cloudflare-native-backend`
+- Documentation/status HEAD: `8b9e4e45789d5414dae8b86e0b8df72932d88453`
+- Latest preceding application code/test HEAD: `be36dff7069c3c741ae1fa5304328dcce2851523`
+- Current branch-head push workflows: Automated Tests #53249194916 — SUCCESS; Android APK Build #53249194904 — SUCCESS; Full Git History Secret Audit #53249194921 — SUCCESS; cek-selesai #53249194918 — SUCCESS.
+- The above are exact branch-head CI results. They do not prove production provider-to-APK same-event delivery or physical-device E2E.
+- PR #570 remains OPEN and GitHub reports `mergeable=false`; its branch is divergent from the current target. Do not merge or force-update it until drift, conflicts, complete diff and exact-head checks are reconciled.
+
+## Stage 1 gate status
+- S1-a: YELLOW — Binance catalogue/public readiness evidence exists; authenticated live same-event proof is not established.
+- S1-b: BLOCKED — authenticated Binance → Worker → APK same-event proof on a physical device is absent.
+- S1-c: YELLOW — direct upstream WSS diagnostic evidence exists for Lighter, Strike, Alcor and Hibachi; production Worker-to-APK integration and rights remain separate gates.
+- S1-d: YELLOW — Scanner Pair implementation evidence exists; Gate 10 runtime acceptance remains 0/10 in the latest recorded checkpoint.
+- S1-e: YELLOW — APK build evidence exists; physical-device live feed/rendering E2E remains outstanding.
+- S1-f: YELLOW — backend shutdown/lifecycle tests exist; physical pair-switch, exit/reopen, reconnect and persisted manual-OFF E2E remain outstanding.
+- S1-g: YELLOW — exact-head CI checks passed; Stage 1 closure remains RED/OPEN because prerequisite gates remain unaccepted.
+
+## Current GLPE boundary
+- The capability registry preserves all 25 indicator identities across Crypto, FX, precious metals and index CFD.
+- Source-input availability is distinct from calculation implementation. The current registry does not mean all 25 indicator algorithms are implemented.
+- BiQuote is currently mapped only to indicative FX pair quotes; it is not executed trade volume, depth, MBO, metals or index-CFD coverage.
+- XAUUSD remains mandatory for instrument-universe validation; no unverified provider coverage is inferred.
+
+## Next engineering priority
+Continue closing the lowest-numbered unaccepted Stage 1 gates with real evidence, while preserving OFF-by-default controls and separating owner/device-only acceptance from work executable in CI. Reconcile PR #570 drift before any merge. No production feed activation, redistribution approval, Android physical E2E or stage closure is claimed by this checkpoint.
