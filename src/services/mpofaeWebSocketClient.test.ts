@@ -44,12 +44,20 @@ describe("MPOFAE WebSocket client", () => {
   it("validates provider identity and preserves venue identity in market events", () => {
     const message = {
       type: "market_data", schemaVersion: 1, canonicalInstrumentId,
-      provider: "alcor_exchange", venue: "alcor:telos", providerTimestampMs: 1797076850000,
+      provider: "alcor_exchange", venue: "alcor:telos",
+      exchange: "alcor_exchange", broker: "broker-a",
+      providerTimestampMs: 1797076850000,
       receivedAtMs: 1797076850001, sequenceIntegrity: "sequence_validated",
-      event: { type: "mbo_order_event", provider: "alcor_exchange", venue: "alcor:telos", sequence: "81" },
+      event: { type: "mbo_order_event", provider: "alcor_exchange", venue: "alcor:telos",
+        exchange: "alcor_exchange", broker: "broker-a", sequence: "81" },
     };
-    expect(parseMpoFaeServerMessage(JSON.stringify(message))).toMatchObject({ provider: "alcor_exchange", venue: "alcor:telos" });
+    expect(parseMpoFaeServerMessage(JSON.stringify(message))).toMatchObject({
+      provider: "alcor_exchange", venue: "alcor:telos", exchange: "alcor_exchange", broker: "broker-a",
+    });
     expect(() => parseMpoFaeServerMessage(JSON.stringify({ ...message, event: { ...message.event, venue: "other" } }))).toThrow(/failed validation/);
+    expect(() => parseMpoFaeServerMessage(JSON.stringify({
+      ...message, event: { ...message.event, broker: "broker-b" },
+    }))).toThrow(/failed validation/);
   });
 
   it("reports live only after a provider status event and confirms close", async () => {
@@ -66,7 +74,8 @@ describe("MPOFAE WebSocket client", () => {
     socket.open();
     socket.message(JSON.stringify({
       type: "provider_status", schemaVersion: 1, canonicalInstrumentId,
-      provider: "lighter", venue: "lighter:mainnet:perpetual", marketType: "perpetual",
+      provider: "lighter", venue: "lighter:mainnet:perpetual",
+      exchange: "lighter", broker: null, marketType: "perpetual",
       status: "live", reason: null, timestampMs: 1797076850000, sequenceAvailable: true,
     }));
     expect(connection.state).toBe("live");
