@@ -4,7 +4,7 @@ import {
   rollingMad,
   normalizeByRollingVolatility,
   calibrateConfidence,
-} from "./marketCalibrationStatistics";
+} from "./universalMarketCalibration";
 
 describe("rolling robust market statistics", () => {
   it("computes a trailing median only after a complete finite window", () => {

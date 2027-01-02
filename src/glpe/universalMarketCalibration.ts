@@ -511,3 +511,20 @@ export function buildMarketCalibrationRegistry(
   }
   return Object.freeze({ instruments: Object.freeze(profiles) });
 }
+
+
+export {
+  rollingMedian,
+  rollingMad,
+  normalizeByRollingVolatility,
+  calibrateConfidence,
+} from "./marketCalibrationStatistics";
+
+export type {
+  RollingVolatilityObservation,
+  ConfidenceObservation,
+  ConfidenceCalibrationBin,
+  CalibratedConfidenceSample,
+  ConfidenceCalibrationResult,
+  ConfidenceCalibrationOptions,
+} from "./marketCalibrationStatistics";
