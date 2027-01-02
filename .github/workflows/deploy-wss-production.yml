@@ -208,6 +208,11 @@ jobs:
           console.log("HTTP ingress health and Capacitor CORS preflight verified.");
           NODE
 
+      - name: Verify deployed Firebase public client configuration
+        env:
+          HTTP_INGRESS_BASE_URL: https://dezzta-chart-http-ingress.deszztagd377.workers.dev
+        run: node scripts/verify-firebase-public-config.mjs
+
       - name: Verify public Binance Spot catalogue readback after authenticated ingestion
         run: |
           node --input-type=module <<'NODE'
