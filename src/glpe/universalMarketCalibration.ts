@@ -660,7 +660,7 @@ export function marketCalibrationProfileFromBinanceSpotSymbol(symbol: unknown): 
     marketMinQuantity: optionalMetadataDecimal(marketLotFilter?.minQty, "Binance MARKET_LOT_SIZE minQty"),
     marketMaxQuantity: optionalMetadataDecimal(marketLotFilter?.maxQty, "Binance MARKET_LOT_SIZE maxQty"),
     marketStatus: typeof row.status === "string" ? row.status : undefined,
-    depthSemantics: "L2",
+    depthSemantics: "L1",
   };
   return Object.freeze(Object.fromEntries(Object.entries(profile).filter(([, value]) => value !== undefined)) as MarketCalibrationProfile);
 }
