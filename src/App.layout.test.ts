@@ -9,7 +9,8 @@ describe('hybrid mobile workspace layout',()=>{
   expect(app).toContain('hidden={!isMarketsActive}');
   expect(app).toContain('isActive={(isMarketsActive || isPairDetailActive) && canBiquoteStream(true, Boolean(selectedSpotChart), selectedContractEnabled)}');
   expect(app).toContain('onQuoteChange={handleBiquoteQuoteChange}');
-  expect(app).toContain('onAccountOffStatusChange={setMarketFeedShutdownWarning}');
+  expect(app).toContain('onAccountOffStatusChange={setBiquoteOffWarning}');
+  expect(app).toContain('BIQUOTE: {biquoteOffWarning}');
   expect(app).not.toContain('CtraderMarketDataPanel');
   expect(app).toContain('MarketDetailPanel');
   expect(app).toContain('Market Detail in This Pair');
