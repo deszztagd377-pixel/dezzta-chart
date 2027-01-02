@@ -355,6 +355,21 @@ describe("provider-published instrument calibration metadata", () => {
     })).toThrow("Binance tickSize must be an exact decimal string");
   });
 
+  it("treats Binance zero MARKET_LOT_SIZE fields as disabled rather than as valid increments", () => {
+    const profile = marketCalibrationProfileFromBinanceSpotSymbol({
+      status: "TRADING",
+      filters: [
+        { filterType: "PRICE_FILTER", minPrice: "0.01", maxPrice: "1000000", tickSize: "0.01" },
+        { filterType: "LOT_SIZE", minQty: "0.00001", maxQty: "9000", stepSize: "0.00001" },
+        { filterType: "MARKET_LOT_SIZE", minQty: "0", maxQty: "191.80805958", stepSize: "0" },
+        { filterType: "NOTIONAL", minNotional: "5" },
+      ],
+    });
+    expect(profile.marketQuantityIncrement).toBeUndefined();
+    expect(profile.marketMinQuantity).toBeUndefined();
+    expect(profile.marketMaxQuantity).toBe("191.80805958");
+  });
+
   it("keeps Lighter order integer scaling separate from decimal market-data values", () => {
     const profile = marketCalibrationProfileFromLighterMarket({
       market_id: 7, market_type: "perp", status: "active",
@@ -403,15 +418,15 @@ describe("provider-published instrument calibration metadata", () => {
 
   it("converts Alcor quote-unit-per-lot metadata into normalized price and notional units", () => {
     const profile = marketCalibrationProfileFromAlcorMarket({
-      lot_size: "100000", tick_size: "100", min_notional: "5000000", paused: 0,
+      lot_size: "2500", tick_size: "1", min_notional: "5000000", paused: 0,
       base: { symbol: "BNB", precision: 8 },
       quote: { symbol: "USDC", precision: 6 },
     });
     expect(profile).toMatchObject({
       priceEncoding: "alcor_quote_units_per_lot",
       quantityEncoding: "alcor_lots",
-      lotSize: "100000", baseDecimals: 8, quoteDecimals: 6,
-      tickSize: "0.1", minNotional: "5",
+      lotSize: "2500", baseDecimals: 8, quoteDecimals: 6,
+      tickSize: "0.04", minNotional: "5",
       marketStatus: "active", depthSemantics: "MBO_L3",
     });
   });
