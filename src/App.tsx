@@ -154,6 +154,7 @@ const App: React.FC = () => {
           isActive={(isMarketsActive || isPairDetailActive) && canBiquoteStream(true, Boolean(selectedSpotChart), selectedContractEnabled)}
           onInstrumentChange={handleBiquoteInstrumentChange}
           onQuoteChange={handleBiquoteQuoteChange}
+          onAccountOffStatusChange={setMarketFeedShutdownWarning}
         />
       </div>
 
