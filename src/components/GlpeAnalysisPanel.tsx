@@ -47,7 +47,7 @@ export default function GlpeAnalysisPanel({ instrument, biquoteInstrument = null
   }) : null, [biquoteInstrument, instrument, selectedVenue]);
 
   const { analysis, sourceRevision, indicatorCapabilities } = useGlpeAnalysis(
-    instrument?.canonicalInstrumentId ?? null,
+    target?.canonicalInstrumentId ?? null,
     {
       mode,
       target,
@@ -153,7 +153,7 @@ export default function GlpeAnalysisPanel({ instrument, biquoteInstrument = null
       </div>
 
       <details className="glpe-panel__capabilities">
-        <summary>25 indikator · {nativeInputCount} memiliki pemetaan input native untuk Crypto</summary>
+        <summary>25 indikator · {nativeInputCount} memiliki pemetaan input native untuk {target?.assetClass === "fx" ? "FX" : "Crypto"}</summary>
         <ol>
           {indicatorCapabilities.map(item => (
             <li key={item.id}>
