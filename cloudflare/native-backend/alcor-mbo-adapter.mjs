@@ -96,10 +96,12 @@ export function parseAlcorMboFrame(input, { marketId, symbol }) {
       transactionId: typeof raw.trx_id === "string" ? raw.trx_id : null,
       providerEventType: eventName,
     };
-    if (eventName === "trade") return freezeProviderEvent({
+    if (eventName === "trade") {
+      if (raw.id === undefined || raw.id === null) throw new TypeError("Alcor trade maker order id missing");
+      return freezeProviderEvent({
       ...common,
       type: "trade",
-      orderId: raw.id === undefined ? null : providerUint(raw.id, "Alcor maker order id"),
+      orderId: providerUint(raw.id, "Alcor maker order id"),
       owner: raw.owner ?? null,
       taker: raw.taker ?? null,
       providerSideCode: String(raw.side),
@@ -107,14 +109,29 @@ export function parseAlcorMboFrame(input, { marketId, symbol }) {
       quantity: providerDecimal(raw.qty, "Alcor trade quantity", { positive: true }),
       remainingQuantity: providerDecimal(raw.qty_rem, "Alcor trade remaining quantity"),
       aggressorSide: raw.side === 0 || raw.side === "0" ? "buy" : raw.side === 1 || raw.side === "1" ? "sell" : (() => { throw new TypeError("Invalid Alcor trade side"); })(),
+      });
+    }
+    // order_truncated reports the unfilled taker remainder returned to the owner.
+    // It has no order ID and is not a resting-book order mutation.
+    if (eventName === "order_truncated") return freezeProviderEvent({
+      ...common,
+      type: "venue_event",
+      action: eventName,
+      owner: raw.owner ?? null,
+      providerSideCode: raw.side === undefined ? null : String(raw.side),
+      side: raw.side === 0 || raw.side === "0" ? "buy" : raw.side === 1 || raw.side === "1" ? "sell" : (() => { throw new TypeError("Invalid Alcor truncated-order side"); })(),
+      price: providerDecimal(raw.price, "Alcor truncated-order price", { positive: true }),
+      quantity: providerDecimal(raw.qty, "Alcor truncated-order filled quantity"),
+      remainingQuantity: providerDecimal(raw.qty_rem, "Alcor truncated-order returned quantity"),
     });
     if (eventName === "order_open" || eventName === "order_cancel" ||
-        eventName === "order_truncated" || eventName === "order_reduced") {
+        eventName === "order_reduced") {
+      if (raw.id === undefined || raw.id === null) throw new TypeError("Alcor MBO order id missing");
       return freezeProviderEvent({
         ...common,
         type: "mbo_order_event",
         action: eventName,
-        orderId: raw.id === undefined ? null : providerUint(raw.id, "Alcor order id"),
+        orderId: providerUint(raw.id, "Alcor order id"),
         owner: raw.owner ?? null,
         providerSideCode: raw.side === undefined ? null : String(raw.side),
         side: raw.side === 0 || raw.side === "0" ? "buy" : raw.side === 1 || raw.side === "1" ? "sell" : (() => { throw new TypeError("Invalid Alcor order side"); })(),
