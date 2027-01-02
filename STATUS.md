@@ -2260,3 +2260,12 @@ All 25 indicators are mapped in `docs/MPOFAE_INDICATOR_PROVIDER_MATRIX.md`, but 
 - **S1-g:** YELLOW — exact CI, secret audit, closure check, production deploy and post-deploy verification are green; Stage 1 closure still depends on the remaining gates above.
 
 **Stage 1 overall remains RED / OPEN. Do not advance to Stage 2 until the required Stage 1 gates are proven.**
+
+
+## 2 Jan continuation read-back — PR drift and exact-head validation
+
+- Current target branch tip at this read-back: `ba9e04b03d736b14bc491e4a5682b81375556a48` (documentation reconciliation commit); latest code/test HEAD remains `5f1f15a8e81230ffa14fd0d98e0b133f11d08139`.
+- PR #570 head: `4b678d736af7d0fb3e7681b24830915d1ebf05d0`; base: `work/cloudflare-native-backend`. Fresh GitHub compare: **diverged; PR is 130 commits ahead and 55 commits behind** the target. This supersedes older 52-behind notes. GitHub reports `mergeable=false`; no merge is authorised by this checkpoint.
+- Exact code HEAD `5f1f15a`: Automated Tests run [#53232723722](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53232723722) = **CANCELLED**; Android APK Build [#53232723709](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53232723709) = **CANCELLED**. Both runs exposed no jobs to rerun. Full Git History Secret Audit [#53232723718](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53232723718) = SUCCESS; `cek-selesai` [#53232723719](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53232723719) = SUCCESS.
+- The 2 Jan MPOFAE bounded snapshot/replay change and GLPE regression are present in code HEAD `5f1f15a`; these CI cancellations do not establish pass or fail of the changed code.
+- This note records repository state only. No production provider feed was activated; no same-event Worker/Android or physical-device E2E is claimed. Stage 1 remains RED/OPEN.
