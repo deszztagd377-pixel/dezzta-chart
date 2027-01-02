@@ -719,10 +719,22 @@ export function evaluateGlpe(input: GlpeEvaluationInput): GlpeEvaluation {
     throw new TypeError("GLPE target instrument identity is incomplete");
   }
 
+  const sameInstrument = (source: GlpeSourceInput) =>
+    source.canonicalInstrumentId.toLowerCase() === input.target.canonicalInstrumentId.toLowerCase();
   const matching = input.sources.filter(source =>
-    source.canonicalInstrumentId.toLowerCase() === input.target.canonicalInstrumentId.toLowerCase() &&
-    source.marketType === input.target.marketType);
+    sameInstrument(source) && source.marketType === input.target.marketType);
+  // BIQUOTE INDICATIVE is a quote-only auxiliary feed for FX spread normalization.
+  // It must never become a traded-flow, directional, or independent-venue vote.
+  const indicativeSpreadSources = input.mode === "PRECISION_MODE_ENTRY_FOR_INDONESIA" &&
+    input.target.assetClass === "fx" && input.target.selectedVenue
+    ? input.sources.filter(source => sameInstrument(source) &&
+        source.provider === "biquote" && source.marketType === "indicative" &&
+        source.venue === input.target.selectedVenue &&
+        source.events.some(event => event.type === "quote"))
+    : [];
   const analyses = matching.map(source => sourceAnalysis(source, nowMs, maxAgeMs));
+  const indicativeSpreadAnalyses = indicativeSpreadSources.map(source =>
+    sourceAnalysis(source, nowMs, maxAgeMs));
   const globalCandidates = analyses.filter(source => source.input.scope === "global");
   const localCandidates = analyses.filter(source => {
     if (input.mode === "INDONESIA_MODE") return source.input.scope === "indonesia_local";
@@ -759,9 +771,12 @@ export function evaluateGlpe(input: GlpeEvaluationInput): GlpeEvaluation {
   const local = consensus(localVotes, input.mode === "INDONESIA_MODE" ? minimumSources : 1);
   const spreadAnalyses = input.mode === "GLOBAL_MODE" ? globalAnalyses :
     input.mode === "INDONESIA_MODE" ? localAnalyses : [...globalAnalyses, ...localAnalyses];
-  const allSpreads = spreadAnalyses.flatMap(source => source.spread ? [source.spread] : []);
+  const allSpreadAnalyses = [...spreadAnalyses, ...indicativeSpreadAnalyses];
+  const allSpreads = allSpreadAnalyses.flatMap(source => source.spread ? [source.spread] : []);
   const selectedSpread = localAnalyses.find(source =>
-    source.input.venue === input.target.selectedVenue && source.spread !== null)?.spread ?? null;
+    source.input.venue === input.target.selectedVenue && source.spread !== null)?.spread ??
+    indicativeSpreadAnalyses.find(source =>
+      source.input.venue === input.target.selectedVenue && source.spread !== null)?.spread ?? null;
   const invalidators: string[] = [];
   const evidence: string[] = [];
 
