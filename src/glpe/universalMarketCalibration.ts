@@ -11,6 +11,10 @@ export interface MarketCalibrationProfile {
   /** Order-entry precision is kept separate from market-data quote precision. */
   orderPricePrecision?: number;
   orderQuantityPrecision?: number;
+  /** Lighter display conversion: display price = raw price / divisor. */
+  priceDisplayDivisor?: string;
+  /** Lighter display conversion: display size = raw size * multiplier. */
+  quantityDisplayMultiplier?: string;
   quantityIncrement?: string;
   tickSize?: string;
   lotSize?: string;
@@ -146,6 +150,7 @@ export function buildSourceInstrumentCalibrationRegistry(
     }
     const decimalFields: Array<keyof MarketCalibrationProfile> = [
       "tickSize", "quantityIncrement", "lotSize", "contractSize", "contractMultiplier", "tickValue",
+      "priceDisplayDivisor", "quantityDisplayMultiplier",
       "minPrice", "maxPrice", "minQuantity", "maxQuantity", "minNotional",
       "marketQuantityIncrement", "marketMinQuantity", "marketMaxQuantity",
     ];
@@ -239,6 +244,41 @@ function formatScaledInteger(value: bigint, scale: number): string {
   return (negative ? "-" : "") + whole + (fraction ? "." + fraction : "");
 }
 
+function greatestCommonDivisor(left: bigint, right: bigint): bigint {
+  let a = left < 0n ? -left : left;
+  let b = right < 0n ? -right : right;
+  while (b !== 0n) { const remainder = a % b; a = b; b = remainder; }
+  return a;
+}
+
+/** Exact finite-decimal division; repeating decimals fail closed instead of being rounded. */
+function divideDecimalExact(value: string, divisor: string): string | null {
+  const numeratorParts = decimalParts(value);
+  const divisorParts = decimalParts(divisor);
+  if (!numeratorParts || !divisorParts || divisorParts.integer <= 0n) return null;
+  let numerator = numeratorParts.integer * 10n ** BigInt(divisorParts.scale);
+  let denominator = divisorParts.integer * 10n ** BigInt(numeratorParts.scale);
+  const gcd = greatestCommonDivisor(numerator, denominator);
+  numerator /= gcd;
+  denominator /= gcd;
+  let twos = 0;
+  let fives = 0;
+  while (denominator % 2n === 0n) { denominator /= 2n; twos++; }
+  while (denominator % 5n === 0n) { denominator /= 5n; fives++; }
+  if (denominator !== 1n) return null;
+  const scale = Math.max(twos, fives);
+  numerator *= 2n ** BigInt(scale - twos);
+  numerator *= 5n ** BigInt(scale - fives);
+  return formatScaledInteger(numerator, scale);
+}
+
+function multiplyDecimalExact(left: string, right: string): string | null {
+  const a = decimalParts(left);
+  const b = decimalParts(right);
+  if (!a || !b) return null;
+  return formatScaledInteger(a.integer * b.integer, a.scale + b.scale);
+}
+
 function validScale(value: number | undefined): value is number {
   return value !== undefined && Number.isSafeInteger(value) && value >= 0 && value <= 24;
 }
@@ -255,28 +295,38 @@ function normalizeAlcorPrice(raw: string, profile: Pick<MarketCalibrationProfile
 export function normalizeMarketPrice(raw: string, profile: MarketCalibrationProfile): string | null {
   if (typeof raw !== "string" || finitePositive(raw) === null) return null;
   const encoding = profile.priceEncoding ?? "decimal";
-  if (encoding === "decimal") return raw;
-  if (encoding === "integer_scaled") {
+  let normalized: string | null;
+  if (encoding === "decimal") normalized = raw;
+  else if (encoding === "integer_scaled") {
     if (!/^[1-9]\d*$/.test(raw) || !validScale(profile.priceDecimals)) return null;
-    return formatScaledInteger(BigInt(raw), profile.priceDecimals);
-  }
-  return normalizeAlcorPrice(raw, profile);
+    normalized = formatScaledInteger(BigInt(raw), profile.priceDecimals);
+  } else normalized = normalizeAlcorPrice(raw, profile);
+  if (normalized === null) return null;
+  return profile.priceDisplayDivisor
+    ? divideDecimalExact(normalized, profile.priceDisplayDivisor)
+    : normalized;
 }
 
 export function normalizeMarketQuantity(raw: string, profile: MarketCalibrationProfile): string | null {
   if (typeof raw !== "string" || !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(raw)) return null;
   const encoding = profile.quantityEncoding ?? "decimal";
-  if (encoding === "decimal") return raw;
-  if (encoding === "integer_scaled") {
+  let normalized: string | null;
+  if (encoding === "decimal") normalized = raw;
+  else if (encoding === "integer_scaled") {
     if (!/^[1-9]\d*$/.test(raw) || !validScale(profile.sizeDecimals)) return null;
-    return formatScaledInteger(BigInt(raw), profile.sizeDecimals);
+    normalized = formatScaledInteger(BigInt(raw), profile.sizeDecimals);
+  } else {
+    const quantity = decimalParts(raw);
+    if (!quantity || !profile.lotSize || !/^[1-9]\d*$/.test(profile.lotSize) ||
+        !validScale(profile.baseDecimals)) return null;
+    const numerator = quantity.integer * BigInt(profile.lotSize);
+    const scale = quantity.scale + profile.baseDecimals;
+    normalized = formatScaledInteger(numerator, scale);
   }
-  const quantity = decimalParts(raw);
-  if (!quantity || !profile.lotSize || !/^[1-9]\d*$/.test(profile.lotSize) ||
-      !validScale(profile.baseDecimals)) return null;
-  const numerator = quantity.integer * BigInt(profile.lotSize);
-  const scale = quantity.scale + profile.baseDecimals;
-  return formatScaledInteger(numerator, scale);
+  if (normalized === null) return null;
+  return profile.quantityDisplayMultiplier
+    ? multiplyDecimalExact(normalized, profile.quantityDisplayMultiplier)
+    : normalized;
 }
 
 export function createAlcorCalibrationProfile(spec: {
@@ -614,17 +664,22 @@ export function marketCalibrationProfileFromBinanceSpotSymbol(symbol: unknown): 
 
 /**
  * Lighter's supported_*_decimals describe supported order precision; price_decimals
- * and size_decimals are order integer-scaling metadata. Market-data frames themselves
- * carry decimal strings, so this mapper deliberately does not enable integer scaling
- * or infer a tick size.
+ * and size_decimals are order integer-scaling metadata. Market-data frames carry
+ * decimal strings, so this mapper keeps them decimal, applies the documented display
+ * multiplier separately, and deliberately does not infer a tick size.
  */
 export function marketCalibrationProfileFromLighterMarket(detail: unknown): MarketCalibrationProfile {
   const row = metadataRecord(detail, "Lighter market detail");
   const orderPricePrecision = optionalMetadataScale(row.supported_price_decimals, "Lighter supported_price_decimals");
   const orderQuantityPrecision = optionalMetadataScale(row.supported_size_decimals, "Lighter supported_size_decimals");
+  const multiplier = optionalMetadataDecimal(row.multiplier, "Lighter multiplier");
   return Object.freeze({
     ...(orderPricePrecision === undefined ? {} : { orderPricePrecision }),
     ...(orderQuantityPrecision === undefined ? {} : { orderQuantityPrecision }),
+    ...(multiplier === undefined ? {} : {
+      priceDisplayDivisor: multiplier,
+      quantityDisplayMultiplier: multiplier,
+    }),
     ...(typeof row.status === "string" ? { marketStatus: row.status } : {}),
     depthSemantics: "L2",
   });
