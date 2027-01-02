@@ -205,6 +205,11 @@ export interface OwnerBrowserSpotCatalogSnapshot {
     rawSymbol: string;
     baseAsset: string;
     quoteAsset: string;
+    calibrationMetadata?: {
+      symbol: string;
+      status: "TRADING";
+      filters: readonly Readonly<Record<string, unknown>>[];
+    };
   }[];
 }
 
@@ -235,6 +240,9 @@ export async function syncSpotCatalog(options: {
         typeof item.baseAsset !== "string" || !/^[A-Z0-9]{1,16}$/.test(item.baseAsset) ||
         typeof item.quoteAsset !== "string" || !/^[A-Z0-9]{1,16}$/.test(item.quoteAsset) ||
         item.rawSymbol !== item.baseAsset + item.quoteAsset || item.baseAsset === item.quoteAsset ||
+        (item.calibrationMetadata !== undefined &&
+          (!item.calibrationMetadata || item.calibrationMetadata.symbol !== item.rawSymbol ||
+            item.calibrationMetadata.status !== "TRADING" || !Array.isArray(item.calibrationMetadata.filters))) ||
         seen.has(item.rawSymbol)) {
       throw new Error("Binance public exchangeInfo catalogue failed client-side validation.");
     }
