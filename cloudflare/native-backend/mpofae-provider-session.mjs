@@ -13,6 +13,11 @@ import {
   parseStrikeL3Frame,
 } from "./strike-l3-adapter.mjs";
 import {
+  STRIKE_MARKET_WS_URL,
+  createStrikeSubscribeMessages,
+  parseStrikeMarketFrame,
+} from "./strike-market-adapter.mjs";
+import {
   ALCOR_TELOS_BOOK_WS_URL,
   createAlcorSubscribeMessage,
   createAlcorSnapshotUrl,
@@ -297,6 +302,11 @@ export class MpoFaeProviderSession {
         pingTimer: null,
         staleReported: false,
         seenTradeIds: new Set(),
+        marketSocket: null,
+        marketConnectTimer: null,
+        marketReconnectTimer: null,
+        marketRetryAttempt: 0,
+        marketStarted: false,
         status: "connecting",
       };
       this.states.set(config.provider, state);
@@ -411,6 +421,93 @@ export class MpoFaeProviderSession {
       if (this.stopped || state.socket !== socket) return;
       this.scheduleReconnect(state, event?.reason || "provider_websocket_closed");
     });
+    if (config.provider === "strike_finance" && !state.marketStarted) {
+      state.marketStarted = true;
+      this.connectStrikeTradeFeed(state);
+    }
+  }
+
+  connectStrikeTradeFeed(state) {
+    if (this.stopped || state.config.provider !== "strike_finance") return;
+    let socket;
+    try {
+      socket = new this.WebSocketImpl(STRIKE_MARKET_WS_URL);
+      state.marketSocket = socket;
+      state.marketConnectTimer = this.setTimeout(() => {
+        state.marketConnectTimer = null;
+        if (!this.stopped && state.marketSocket === socket && socket.readyState === 0) {
+          this.scheduleStrikeTradeReconnect(state, "strike_trade_connect_timeout");
+          try { socket.close(1011, "Strike trade connection timed out"); } catch {}
+        }
+      }, 15_000);
+    } catch {
+      this.scheduleStrikeTradeReconnect(state, "strike_trade_websocket_constructor_failed");
+      return;
+    }
+
+    socket.addEventListener("open", () => {
+      if (this.stopped || state.marketSocket !== socket) return;
+      if (state.marketConnectTimer) this.clearTimeout(state.marketConnectTimer);
+      state.marketConnectTimer = null;
+      try {
+        // L3 remains the individual-order book. This socket supplies executed
+        // trades for footprint/CVD without mixing a second book snapshot into it.
+        const tradeSubscription = createStrikeSubscribeMessages(state.config.symbol)[1];
+        socket.send(JSON.stringify(tradeSubscription));
+      } catch {
+        this.scheduleStrikeTradeReconnect(state, "strike_trade_subscription_send_failed");
+        try { socket.close(1011, "Strike trade subscription failed"); } catch {}
+      }
+    });
+
+    socket.addEventListener("message", event => {
+      if (this.stopped || state.marketSocket !== socket) return;
+      try {
+        const events = parseStrikeMarketFrame(event.data, {
+          symbol: state.config.symbol,
+          marketType: state.config.marketType,
+        });
+        for (const item of events) {
+          if (item.type !== "trade") continue;
+          const normalizedTrade = Object.freeze({
+            ...item,
+            takerSide: item.takerSide ?? item.aggressorSide,
+          });
+          this.sendTradeEvent(state, normalizedTrade, "trade_id_deduplicated");
+        }
+      } catch (error) {
+        this.scheduleStrikeTradeReconnect(state,
+          error instanceof Error ? error.message : "strike_trade_frame_invalid");
+        try { socket.close(1011, "Invalid Strike trade frame"); } catch {}
+      }
+    });
+
+    socket.addEventListener("error", () => {
+      if (this.stopped || state.marketSocket !== socket) return;
+      if (state.marketConnectTimer) this.clearTimeout(state.marketConnectTimer);
+      state.marketConnectTimer = null;
+      this.scheduleStrikeTradeReconnect(state, "strike_trade_websocket_error");
+      try { socket.close(1011, "Strike trade WebSocket error"); } catch {}
+    });
+
+    socket.addEventListener("close", event => {
+      if (state.marketConnectTimer) this.clearTimeout(state.marketConnectTimer);
+      state.marketConnectTimer = null;
+      if (this.stopped || state.marketSocket !== socket) return;
+      this.scheduleStrikeTradeReconnect(state, event?.reason || "strike_trade_websocket_closed");
+    });
+  }
+
+  scheduleStrikeTradeReconnect(state, reason) {
+    if (this.stopped || state.marketReconnectTimer) return;
+    if (state.marketConnectTimer) this.clearTimeout(state.marketConnectTimer);
+    state.marketConnectTimer = null;
+    const delay = Math.min(30_000, 1_000 * (2 ** Math.min(state.marketRetryAttempt, 5)));
+    state.marketRetryAttempt += 1;
+    state.marketReconnectTimer = this.setTimeout(() => {
+      state.marketReconnectTimer = null;
+      if (!this.stopped) this.connectStrikeTradeFeed(state);
+    }, delay);
   }
 
   async fetchAndApplySnapshot(state, socket) {
@@ -595,11 +692,16 @@ export class MpoFaeProviderSession {
         if (state.reconnectTimer) this.clearTimeout(state.reconnectTimer);
         if (state.connectTimer) this.clearTimeout(state.connectTimer);
         if (state.pingTimer) this.clearInterval(state.pingTimer);
+        if (state.marketReconnectTimer) this.clearTimeout(state.marketReconnectTimer);
+        if (state.marketConnectTimer) this.clearTimeout(state.marketConnectTimer);
         state.reconnectTimer = null;
         state.connectTimer = null;
         state.pingTimer = null;
+        state.marketReconnectTimer = null;
+        state.marketConnectTimer = null;
       }
       if (state.socket) requiredSockets.add(state.socket);
+      if (state.marketSocket) requiredSockets.add(state.marketSocket);
       state.status = "stopped";
     }
     if (this.closeDownstreamOnStop) requiredSockets.add(this.downstreamSocket);
