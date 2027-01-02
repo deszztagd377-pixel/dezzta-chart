@@ -772,12 +772,13 @@ export function evaluateGlpe(input: GlpeEvaluationInput): GlpeEvaluation {
     ...globalAnalyses.flatMap(source => independentSourceKeys(source.input)),
     ...references.flatMap(reference => reference.independenceKeys),
   ]);
-  const localAnalyses = localCandidates.filter(source =>
-    source.quality.state !== "stale" && source.quality.state !== "invalid" &&
-    (input.mode !== "PRECISION_MODE_ENTRY_FOR_INDONESIA" ||
-      !independentSourceKeys(source.input).some(key => globalIndependenceKeys.has(key))));
+  const independentLocalCandidates = localCandidates.filter(source =>
+    input.mode !== "PRECISION_MODE_ENTRY_FOR_INDONESIA" ||
+    !independentSourceKeys(source.input).some(key => globalIndependenceKeys.has(key)));
+  const localAnalyses = independentLocalCandidates.filter(source =>
+    source.quality.state !== "stale" && source.quality.state !== "invalid");
   const relevantCandidates = input.mode === "GLOBAL_MODE" ? globalCandidates :
-    input.mode === "INDONESIA_MODE" ? localCandidates : [...globalCandidates, ...localAnalyses];
+    input.mode === "INDONESIA_MODE" ? localCandidates : [...globalCandidates, ...independentLocalCandidates];
 
   const globalVotes: Vote[] = [
     ...globalAnalyses.map(source => ({
