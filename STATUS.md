@@ -2440,3 +2440,34 @@ This section supersedes the earlier pre-deploy notes in this file. The code/test
 - Exact-head CI: Automated Tests #53242121991 PENDING; Android APK #53242122007 PENDING; Full Git History Secret Audit #53242122038 IN PROGRESS; cek-selesai #53242122020 QUEUED.
 - Earlier audit and `cek-selesai` on source code commit `19839ee` both succeeded; current head reruns them after the test-only correction.
 - Stage 1 remains OPEN/RED.
+
+
+## 2 Jan continuation — GLPE and Strike regression correction
+
+**Latest code HEAD:** `fc98b9304484595f5a8abea0cd01724597e14b8b`.
+
+### Cycle 1 — GLPE source-type regression
+- Exact `marketType` equality remains mandatory for directional and venue inputs.
+- BIQUOTE INDICATIVE is now admitted only as an auxiliary FX spread input in Precision mode when its venue is selected. It is not included in global/local consensus, directional votes, or independent venue count.
+- The Lighter snapshot-ring regression test now evaluates a Perpetual target because the retained source is Perpetual; the Spot/Perpetual isolation test remains in place.
+- Commits: `58c6dd2`, `7fd66ab`.
+
+### Cycle 2 — Strike sequence test correction
+- Previous exact-head run #53242121991 exposed an obsolete assertion: first Strike trade is explicitly emitted as `trade_sequence_baseline`, not `trade_id_deduplicated`. The production sequence-baseline behavior is intentional; the test expectation was stale.
+- Corrected the test expectation in `fc98b93`; no production code behavior changed in this correction.
+- Earlier frontend tests failed on the two GLPE regressions and are corrected by the changes above.
+
+### Exact-head verification
+- `cek-selesai` #53243111628: SUCCESS.
+- Full Git History Secret Audit #53243111614: IN PROGRESS.
+- Automated Tests #53243111680: PENDING.
+- Android APK Build #53243111759: PENDING.
+- Production WSS chain #53243111622: waiting for exact-commit CI.
+- Previous source-equivalent run #53242877407 still had the stale Strike assertion failure at checkpoint; its result is not treated as evidence for `fc98b93`.
+- Previous APK build #53242861553 failed at frontend unit tests, not Gradle packaging. Exact-head APK rebuild is pending.
+
+### Remaining integration gaps
+- GLPE Android panel is currently Crypto Spot-only; it does not yet expose instrument selection for FX, Metals, or Indices CFD.
+- Binance Spot stream is published to candle/trade/depth stores but is not yet passed as an additional source into `useGlpeAnalysis`; current GLPE panel therefore cannot use that stream as a Binance Spot source.
+- Strike L2 depth messages are parsed by the adapter but the provider session currently forwards only trades from that socket; Strike L3 remains the MBO book source.
+- Stage 1 remains OPEN/RED. No physical-device E2E or same-event Worker→APK proof claimed.
