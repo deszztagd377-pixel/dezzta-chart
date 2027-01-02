@@ -103,7 +103,7 @@ describe("GLPE six-component decision engine", () => {
     expect(result.components.A.sourceCount).toBe(1);
     expect(result.components.E.sources).toHaveLength(1);
     expect(result.decision.bias).toBe("WAIT");
-    expect(result.decision.invalidators).toContain("insufficient_independent_global_sources");
+    expect(result.components.F.invalidators).toContain("insufficient_independent_global_sources");
   });
 
   it("returns WAIT when global providers contradict one another", () => {
