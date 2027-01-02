@@ -201,7 +201,7 @@ function levelsFromSnapshot(event: Record<string, unknown>): {
 function compareDecimalText(left: string, right: string): number {
   const split = (value: string) => {
     const [whole, fraction = ""] = value.split(".");
-    return [whole.replace(/^0+(?=\\d)/, ""), fraction] as const;
+    return [whole.replace(/^0+(?=\d)/, ""), fraction] as const;
   };
   const [leftWhole, leftFraction] = split(left);
   const [rightWhole, rightFraction] = split(right);
