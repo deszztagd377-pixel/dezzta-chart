@@ -454,7 +454,9 @@ function normalizedSpread(
       receivedAtMs: quoteEvent.receivedAtMs,
     }, { ...profile, maxQuoteAgeMs: profile.maxQuoteAgeMs ?? maxAgeMs }, nowMs);
     if (calibrated.status === "invalid" || calibrated.status === "stale" ||
-        !Number.isFinite(Number(calibrated.normalized.bid)) || !Number.isFinite(Number(calibrated.normalized.ask))) return null;
+        calibrated.normalized.bid === null || calibrated.normalized.ask === null ||
+        !Number.isFinite(Number(calibrated.normalized.bid)) || !Number.isFinite(Number(calibrated.normalized.ask)) ||
+        calibrated.metrics.mid === null || calibrated.metrics.spread === null || calibrated.metrics.spreadBps === null) return null;
     return Object.freeze({
       provider: source.provider,
       venue: source.venue,
