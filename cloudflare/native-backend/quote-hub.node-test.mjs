@@ -8,7 +8,9 @@ test("global hub accepts distinct symbols over one upstream and tracks independe
   const registry = new QuoteSubscriptionRegistry();
   const calls = [];
   hub.registry = registry;
-  hub.env = { BIQUOTE_SOURCE_APPROVED: "true" };
+  hub.env = { BIQUOTE_SOURCE_APPROVED: "true",
+    BIQUOTE_PROVIDER_TERMS_VERIFIED: "true",
+    BIQUOTE_ZERO_COST_BILLING_VERIFIED: "true" };
   hub.serverEnabled = async () => true;
   hub.subscriptionQueue = Promise.resolve();
   hub.subscriptionUncertain = false;
@@ -34,7 +36,9 @@ test("global hub accepts distinct symbols over one upstream and tracks independe
 test("global hub shares one wire subscription for same raw symbol across canonical identities", async () => {
   const hub = Object.create(BiquoteQuoteHub.prototype);
   hub.registry = new QuoteSubscriptionRegistry();
-  hub.env = { BIQUOTE_SOURCE_APPROVED: "true" };
+  hub.env = { BIQUOTE_SOURCE_APPROVED: "true",
+    BIQUOTE_PROVIDER_TERMS_VERIFIED: "true",
+    BIQUOTE_ZERO_COST_BILLING_VERIFIED: "true" };
   hub.serverEnabled = async () => true;
   hub.subscriptionQueue = Promise.resolve();
   hub.subscriptionUncertain = false;
@@ -107,7 +111,9 @@ test("existing restored consumer re-subscribes when upstream wire state is empty
   const identity = { provider: "biquote", dataset: "INDICATIVE", venue: "forex", canonicalInstrumentId: A };
   hub.registry = new QuoteSubscriptionRegistry();
   hub.registry.acquire("consumer-a", A, "EURUSD", identity);
-  hub.env = { BIQUOTE_SOURCE_APPROVED: "true" };
+  hub.env = { BIQUOTE_SOURCE_APPROVED: "true",
+    BIQUOTE_PROVIDER_TERMS_VERIFIED: "true",
+    BIQUOTE_ZERO_COST_BILLING_VERIFIED: "true" };
   hub.serverEnabled = async () => true;
   hub.subscriptionQueue = Promise.resolve();
   hub.upstream = { readyState: 1 };
@@ -145,7 +151,9 @@ test("provider demand restoration rebuilds a sorted unique wire subscription set
 test("concurrent new consumers serialize provider subscription transitions", async () => {
   const hub = Object.create(BiquoteQuoteHub.prototype);
   hub.registry = new QuoteSubscriptionRegistry();
-  hub.env = { BIQUOTE_SOURCE_APPROVED: "true" };
+  hub.env = { BIQUOTE_SOURCE_APPROVED: "true",
+    BIQUOTE_PROVIDER_TERMS_VERIFIED: "true",
+    BIQUOTE_ZERO_COST_BILLING_VERIFIED: "true" };
   hub.serverEnabled = async () => true;
   hub.subscriptionQueue = Promise.resolve();
   hub.upstream = { readyState: 1 };
@@ -497,7 +505,9 @@ test("ticket consumption is conditional on the exact active provider mapping", a
 
 test("auth renewal rejects a changed active provider symbol and closes the stale socket", async () => {
   const hub = Object.create(BiquoteQuoteHub.prototype);
-  hub.env = { BIQUOTE_SOURCE_APPROVED: "true" };
+  hub.env = { BIQUOTE_SOURCE_APPROVED: "true",
+    BIQUOTE_PROVIDER_TERMS_VERIFIED: "true",
+    BIQUOTE_ZERO_COST_BILLING_VERIFIED: "true" };
   hub.serverEnabled = async () => true;
   hub.consumeTicket = async () => ({
     subjectId: "subject-1",

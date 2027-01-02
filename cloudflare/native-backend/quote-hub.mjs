@@ -1,4 +1,5 @@
 import { QuoteSubscriptionRegistry } from "./quote-subscription-registry.mjs";
+import { getBiquoteProviderGate } from "./biquote-provider-gates.mjs";
 const SIGNALR_RECORD_SEPARATOR = "\u001e";
 const HUB_URL = "https://biquote.io/hubs/tick";
 const AUTH_TIMEOUT_MS = 8_000;
@@ -405,7 +406,7 @@ export class BiquoteQuoteHub {
         socket.close(4403, "BIQUOTE quote identity is invalid");
         return;
       }
-      if (this.env.BIQUOTE_SOURCE_APPROVED !== "true") {
+      if (!getBiquoteProviderGate(this.env).approved) {
         socket.send(JSON.stringify({
           type: "market_data.quote.error",
           version: 1,
@@ -484,7 +485,7 @@ export class BiquoteQuoteHub {
     }
 
     if (attachment.authorized === true && payload?.type === "auth.renew") {
-      if (this.env.BIQUOTE_SOURCE_APPROVED !== "true" || !(await this.serverEnabled())) {
+      if (!getBiquoteProviderGate(this.env).approved || !(await this.serverEnabled())) {
         socket.close(1012, "WebSocket server is disabled");
         await this.stopUpstream("server_master_off", 1012);
         return;
@@ -534,7 +535,7 @@ export class BiquoteQuoteHub {
   async ensureUpstream(symbol, quoteIdentity = this.quoteIdentity, consumerId, canonicalId) {
     return this.enqueueSubscriptionOperation(async () => {
       const id = canonicalId || quoteIdentity?.canonicalInstrumentId;
-      if (this.env.BIQUOTE_SOURCE_APPROVED !== "true" || !(await this.serverEnabled())) {
+      if (!getBiquoteProviderGate(this.env).approved || !(await this.serverEnabled())) {
         throw new Error("BIQUOTE provider activation or Server Master is disabled");
       }
       if (!id || !validQuoteIdentity(quoteIdentity, id) ||
@@ -589,7 +590,7 @@ export class BiquoteQuoteHub {
       throw new TypeError("Unsupported BIQUOTE subscription operation");
     }
     if (target === "Subscribe" &&
-        (this.env.BIQUOTE_SOURCE_APPROVED !== "true" || !(await this.serverEnabled()))) {
+        (!getBiquoteProviderGate(this.env).approved || !(await this.serverEnabled()))) {
       throw new Error("BIQUOTE provider activation or Server Master is disabled");
     }
     const expected = new Set(this.subscribedSymbols);
@@ -675,7 +676,7 @@ export class BiquoteQuoteHub {
       throw new Error("BIQUOTE SignalR WebSocket handshake failed");
     }
     const socket = response.webSocket;
-    if (generation !== this.generation || !(await this.serverEnabled()) || this.env.BIQUOTE_SOURCE_APPROVED !== "true") {
+    if (generation !== this.generation || !(await this.serverEnabled()) || !getBiquoteProviderGate(this.env).approved) {
       try { socket.close(1012, "Quote server disabled during provider connect"); } catch {}
       throw new Error("BIQUOTE quote server was disabled during provider connect");
     }
@@ -707,7 +708,7 @@ export class BiquoteQuoteHub {
     socket.send(JSON.stringify({ protocol: "json", version: 1 }) + SIGNALR_RECORD_SEPARATOR);
     const handshake = await this.waitForFrame(frame => Object.keys(frame).length === 0, 10_000);
     if (!handshake) throw new Error("BIQUOTE SignalR handshake was rejected");
-    if (generation !== this.generation || !(await this.serverEnabled()) || this.env.BIQUOTE_SOURCE_APPROVED !== "true") {
+    if (generation !== this.generation || !(await this.serverEnabled()) || !getBiquoteProviderGate(this.env).approved) {
       throw new Error("BIQUOTE quote server was disabled during provider handshake");
     }
     await this.restoreProviderDemand();

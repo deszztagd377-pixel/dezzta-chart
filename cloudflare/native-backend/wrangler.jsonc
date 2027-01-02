@@ -25,7 +25,9 @@
     }
   },
   "vars": {
-    "BIQUOTE_SOURCE_APPROVED": "true",
+    "BIQUOTE_SOURCE_APPROVED": "false",
+    "BIQUOTE_PROVIDER_TERMS_VERIFIED": "true",
+    "BIQUOTE_ZERO_COST_BILLING_VERIFIED": "true",
     "OHLCV_SOURCE_APPROVED": "false",
     "OHLCV_PROVIDER_TERMS_VERIFIED": "false",
     "BINANCE_SPOT_SOURCE_APPROVED": "true",

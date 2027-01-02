@@ -1,4 +1,5 @@
 import { BiquoteQuoteHub } from "./quote-hub.mjs";
+import { getBiquoteProviderGate } from "./biquote-provider-gates.mjs";
 import { OhlcvHub } from "./ohlcv-hub.mjs";
 import { SpotMarketHub } from "./spot-market-hub.mjs";
 import { BinanceSpotUpstream } from "./binance-spot-upstream.mjs";
@@ -397,6 +398,7 @@ async function listAuthorizedBiquoteInstruments(request, env) {
   if (!validDbBinding(env?.DB)) return json({ error: "catalogue_unavailable" }, 503);
   const authentication = await authenticateRequest(request, env);
   if (authentication.response) return authentication.response;
+  if (!getBiquoteProviderGate(env).approved) return json({ error: "quote_source_not_approved" }, 503);
   const nowNs = (BigInt(Date.now()) * 1_000_000n).toString();
   try {
     const result = await env.DB.prepare(
@@ -424,7 +426,7 @@ async function listAuthorizedBiquoteInstruments(request, env) {
 
 async function issueBiquoteTicket(request, env) {
   if (!validDbBinding(env?.DB)) return json({ error: "identity_service_unavailable" }, 503);
-  if (env.BIQUOTE_SOURCE_APPROVED !== "true") return json({ error: "quote_source_not_approved" }, 503);
+  if (!getBiquoteProviderGate(env).approved) return json({ error: "quote_source_not_approved" }, 503);
   try {
     const server = await env.DB.prepare("SELECT enabled FROM websocket_server_control WHERE id = 1").first();
     if (server?.enabled !== 1) return json({ error: "websocket_server_disabled" }, 503);
@@ -1828,7 +1830,7 @@ async function ownerMarketFeedControl(request, env) {
     return json({ enabled: false, error: "provider_adapter_unavailable" }, 409);
   }
   if (provider === "biquote") {
-    if (env.BIQUOTE_SOURCE_APPROVED !== "true") return json({ enabled: false, error: "provider_gate_blocked" }, 409);
+    if (!getBiquoteProviderGate(env).approved) return json({ enabled: false, error: "provider_gate_blocked" }, 409);
     const server = await env.DB.prepare("SELECT enabled FROM websocket_server_control WHERE id=1").first();
     if (server?.enabled !== 1) return json({ enabled: false, error: "global_websocket_server_off" }, 409);
   } else if (provider === "mpofae") {
@@ -1888,7 +1890,7 @@ async function ownerServerControl(request, env, authenticatedPrincipal = null) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const body = await readSmallJson(request, 1024);
   if (!body || Object.keys(body).length !== 1 || typeof body.enabled !== "boolean") return json({ error: "invalid_websocket_server_control_request" }, 400);
-  if (body.enabled && env.BIQUOTE_SOURCE_APPROVED !== "true") return json({ error: "quote_source_not_approved" }, 409);
+  if (body.enabled && !getBiquoteProviderGate(env).approved) return json({ error: "quote_source_not_approved" }, 409);
   const row = await env.DB.prepare(
     "UPDATE websocket_server_control SET enabled=?,revision=revision+1,updated_at_ms=?,updated_by=? WHERE id=1 RETURNING enabled,revision,updated_at_ms AS updatedAtMs",
   ).bind(body.enabled ? 1 : 0, Date.now(), authentication.principal.subject).first();
@@ -2065,7 +2067,8 @@ async function getProviderHealth(env) {
     const binanceSpotReady = env.BINANCE_SPOT_SOURCE_APPROVED === "true" &&
       env.BINANCE_SPOT_PROVIDER_TERMS_VERIFIED === "true" &&
       env.BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED === "true" && spotCount > 0;
-    const biquoteReady = env.BIQUOTE_SOURCE_APPROVED === "true" && biquoteCount > 0;
+    const biquoteGate = getBiquoteProviderGate(env);
+    const biquoteReady = biquoteGate.approved && biquoteCount > 0;
     return json({
       schemaVersion: 1,
       globalControls: {
@@ -2113,6 +2116,9 @@ async function getProviderHealth(env) {
           workerIntegrated: true,
           wssEventVerified: false,
           androidE2EVerified: false,
+          sourceApproved: biquoteGate.sourceApproved,
+          providerTermsVerified: biquoteGate.providerTermsVerified,
+          zeroCostBillingVerified: biquoteGate.zeroCostBillingVerified,
           venueIdentityPreserved: true,
         },
         newProvider("lighter", "Lighter", "perpetual_contracts", ["L2", "trades"]),
@@ -2199,7 +2205,9 @@ async function handleRequest(request, env) {
         d1Migrations: { appliedCount: d1MigrationState.appliedCount, latestId: d1MigrationState.latestId },
         firebaseVerifierConfigured: true, ownerControlConfigured: true,
         websocket: "durable-object", websocketServerEnabled: websocketControl?.enabled === 1,
-        biquoteSourceApproved: env.BIQUOTE_SOURCE_APPROVED === "true",
+        biquoteSourceApproved: getBiquoteProviderGate(env).sourceApproved,
+        biquoteProviderTermsVerified: getBiquoteProviderGate(env).providerTermsVerified,
+        biquoteZeroCostBillingVerified: getBiquoteProviderGate(env).zeroCostBillingVerified,
         spot: { status: spotReady ? "ready" : "blocked", reason: spotBlockReason,
           ingestEnabled: spotIngestEnabled, sourceApproved: spotSourceApproved,
           providerTermsVerified: spotProviderTermsVerified,

@@ -483,6 +483,8 @@ test("provider health exposes partial existing integrations and blocks unapprove
   const response = await worker.fetch(request("/v1/providers/health"), {
     DB: db,
     BIQUOTE_SOURCE_APPROVED: "true",
+    BIQUOTE_PROVIDER_TERMS_VERIFIED: "true",
+    BIQUOTE_ZERO_COST_BILLING_VERIFIED: "true",
     BINANCE_SPOT_SOURCE_APPROVED: "true",
     BINANCE_SPOT_PROVIDER_TERMS_VERIFIED: "true",
     BINANCE_SPOT_ZERO_COST_BILLING_VERIFIED: "true",
@@ -759,10 +761,33 @@ test("instrument catalogue fails closed when Firebase verifier is not configured
   assert.deepEqual(await response.json(), { error: "identity_service_unavailable" });
 });
 
+test("BiQuote ticket gate fails closed when upstream source approval is absent", async () => {
+  const response = await worker.fetch(request("/v1/auth/websocket-ticket", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      purpose: "biquote-quote",
+      quote: {
+        provider: "biquote", dataset: "INDICATIVE", venue: "forex",
+        canonicalInstrumentId: "11111111-1111-4111-8111-111111111111",
+      },
+    }),
+  }), {
+    DB: makeDb(),
+    BIQUOTE_SOURCE_APPROVED: "false",
+    BIQUOTE_PROVIDER_TERMS_VERIFIED: "true",
+    BIQUOTE_ZERO_COST_BILLING_VERIFIED: "true",
+  });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "quote_source_not_approved" });
+});
+
 test("ticket issuance requires a Firebase bearer token", async () => {
   const response = await worker.fetch(request("/v1/auth/websocket-ticket", { method: "POST" }), {
     DB: makeDb(),
     BIQUOTE_SOURCE_APPROVED: "true",
+    BIQUOTE_PROVIDER_TERMS_VERIFIED: "true",
+    BIQUOTE_ZERO_COST_BILLING_VERIFIED: "true",
   });
   assert.equal(response.status, 401);
   assert.deepEqual(await response.json(), { error: "authentication_required" });
@@ -804,6 +829,8 @@ test("invalid Firebase token is rejected before any entitlement lookup", async (
     FIREBASE_PROJECT_ID: "dezzta-test",
     FIREBASE_WEB_API_KEY: "AIzaSyDUMMYDUMMYDUMMYDUMMYDUMMYDUMMYDUMMY",
     BIQUOTE_SOURCE_APPROVED: "true",
+    BIQUOTE_PROVIDER_TERMS_VERIFIED: "true",
+    BIQUOTE_ZERO_COST_BILLING_VERIFIED: "true",
   });
   assert.equal(response.status, 401);
   assert.equal(entitlementQueries, 0);
@@ -1242,6 +1269,8 @@ test("only the configured Firebase owner can read or change shared WebSocket Ser
     DB: db,
     QUOTE_HUB: namespace,
     BIQUOTE_SOURCE_APPROVED: "true",
+    BIQUOTE_PROVIDER_TERMS_VERIFIED: "true",
+    BIQUOTE_ZERO_COST_BILLING_VERIFIED: "true",
     WEBSOCKET_OWNER_UID: "firebase-user-123",
     ...firebaseVerifierEnv,
   };
@@ -1395,7 +1424,9 @@ test("Firebase verifier rejects a bad RS256 signature before account lookup", as
 
 test("production Wrangler manifest keeps observability redacted and non-persistent", () => {
   const manifest = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
-  assert.equal(manifest.vars?.BIQUOTE_SOURCE_APPROVED, "true");
+  assert.equal(manifest.vars?.BIQUOTE_SOURCE_APPROVED, "false");
+  assert.equal(manifest.vars?.BIQUOTE_PROVIDER_TERMS_VERIFIED, "true");
+  assert.equal(manifest.vars?.BIQUOTE_ZERO_COST_BILLING_VERIFIED, "true");
   assert.equal(manifest.vars?.OHLCV_SOURCE_APPROVED, "false");
   assert.equal(manifest.vars?.OHLCV_PROVIDER_TERMS_VERIFIED, "false");
   assert.ok(manifest.durable_objects?.bindings?.some(binding =>
