@@ -593,3 +593,38 @@ This section records the owner's latest master engineering prompt and supersedes
 - **Stage control:** preserve the original six engineering Stage names, order, scope and acceptance criteria. GLPE analysis Stages A–F are separate and must never be substituted for engineering Stages 1–6.
 - **Evidence:** CI, build, deployment, endpoint response or WebSocket handshake alone never proves end-to-end or physical-device acceptance.
 
+
+
+## OWNER MASTER DIRECTIVE — 2 JANUARI 2027 (AUTHORITATIVE ADDENDUM)
+
+Bagian ini merupakan arahan pemilik proyek yang lebih baru. Jika ada konflik dengan arahan lama di atas, ikuti arahan ini untuk seluruh keputusan produk/engineering, dengan urutan utama: integritas data dan keamanan live, keputusan pemilik terbaru, acceptance criteria Stage 1–6 yang asli, lalu aturan eksekusi.
+
+### Deadline tetap
+- Stage 1, 2, 3: selesai paling lambat 5 Januari 2027.
+- Stage 4, 5, 6: selesai paling lambat 7 Januari 2027.
+- Tidak boleh menggeser tanggal, mengurangi scope, mengubah nama/urutan Stage, membuat Stage baru, atau memindahkan acceptance criteria untuk membuat status tampak selesai.
+- GLPE Stage A–F adalah pipeline analisis; bukan engineering Stage 1–6.
+
+### Arsitektur dan roster tetap
+- MPOFAE tetap menjadi engine agregasi market data multi-provider; GLPE tetap menjadi metode analisis Global-to-Local Precision Entry di atas MPOFAE.
+- Roster utama tepat enam provider: Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. Jangan menambah, menghapus, mengganti, atau mengubah peran roster tanpa persetujuan pemilik.
+- cTrader resmi dikeluarkan dari roster dan tidak boleh diaktifkan kembali. Jika ada acceptance criterion lama yang secara eksplisit mewajibkan cTrader (termasuk catatan S1-c lama), jangan mengubah criterion atau mengaktifkan cTrader untuk memenuhinya; tandai konflik/blocked dan minta keputusan pemilik pada titik itu.
+- Sumber Crypto lokal yang dipantau: Indodax, FLOQ, Pluang, Binance. Jangan mengklaim dukungan kelas aset lain tanpa bukti.
+- Provider, venue, market type, instrument, timestamp, data type, dan sequence identity harus dipertahankan. Jangan menggabungkan order book lintas venue atau menyamakan spot/perpetual/futures/CFD/underlying.
+- Pertahankan seluruh 25 indikator. Capability status harus jujur: NATIVE, DERIVED, ESTIMATED, UNAVAILABLE, atau UNVERIFIED. Jangan menyatakan indikator terimplementasi hanya karena registry/UI menampilkannya.
+- Tiga mode pengguna wajib dipertahankan: GLOBAL, INDONESIA, PRECISION MODE ENTRY FOR INDONESIA.
+
+### Data, feed, dan compliance
+- Hanya real market data. Jangan menampilkan synthetic/test fixture sebagai data pasar aktual.
+- L1 quote bukan trade print; quote/tick volume bukan executed traded volume; L2 bukan MBO; order ID bukan identitas institusi; cancel bukan bukti spoofing; estimasi liquidation bukan liquidation event.
+- User-scoped feed lifecycle wajib: satu pair aktif, hentikan pair lama sebelum pair baru, app exit menghentikan feed, manual OFF persisten sampai ON disengaja, dan tidak ada efek silang antar-user.
+- Global/provider controls tetap fail-closed secara default. Jangan mengaktifkan feed, mengubah approval flag, memigrasikan production D1, atau deploy production sebagai jalan pintas.
+- Zero-cost permanen (Rp0): tidak ada paid service, trial yang dapat menagih, VPS berbayar, aktivasi billing, atau payment method. Public API gratis tidak otomatis memberi hak redistribusi; hak tidak jelas = BLOCKED — RIGHTS VERIFICATION.
+- Jangan mengubah endpoint/kontrak/komponen GREEN tanpa kebutuhan teknis dan regression evidence.
+
+### Eksekusi dan pembuktian
+- Kerja paralel hanya untuk workstream independen dan file tidak bertabrakan. Audit branch/commit/PR/CI serta API contracts sebelum mengedit.
+- GREEN memerlukan bukti implementasi, commit, tes aktual, hasil, dan bukti integrasi sesuai tingkat klaim. CI/build/handshake/upstream diagnostic masing-masing tidak membuktikan Worker→APK same-event atau physical-device E2E.
+- Stage tidak boleh dinyatakan selesai sebelum acceptance criteria aslinya dipenuhi dan regression diperiksa. Pertahankan STATUS.md dan status.json sesuai bukti aktual.
+- Jangan mengubah scripts/cek_selesai.py atau workflow guard untuk meloloskan status.
+- Laporkan blocker spesifik, lanjutkan pekerjaan independen, dan jangan membuat klaim progres/hasil yang tidak didukung bukti.
