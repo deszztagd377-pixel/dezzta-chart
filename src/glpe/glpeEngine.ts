@@ -476,7 +476,7 @@ function normalizedSpread(
   if (!eventIsFresh(selectedEvent, nowMs, maxAgeMs)) return null;
   const event = record(selectedEvent?.event);
   const providerTimestampMs = timestamp(selectedEvent?.providerTimestampMs);
-  if (!event || providerTimestampMs === null) return null;
+  if (!selectedEvent || !event || providerTimestampMs === null) return null;
 
   const prices = selectedEvent === quoteEvent
     ? (positiveNumber(event.bid) !== null && positiveNumber(event.ask) !== null
