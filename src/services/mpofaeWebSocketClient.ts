@@ -7,6 +7,8 @@ export interface MpoFaeProviderStatus {
   canonicalInstrumentId: string;
   provider: MpoFaeProvider;
   venue: string;
+  exchange?: string | null;
+  broker?: string | null;
   marketType: string;
   status: "connecting" | "live" | "stale" | "reconnecting" | "error" | "stopped";
   reason: string | null;
@@ -19,6 +21,8 @@ export interface MpoFaeMarketDataMessage {
   canonicalInstrumentId: string;
   provider: MpoFaeProvider;
   venue: string;
+  exchange?: string | null;
+  broker?: string | null;
   providerTimestampMs: string | number | null;
   receivedAtMs: number;
   sequenceIntegrity: string;
@@ -39,6 +43,8 @@ export interface MpoFaeBookReset {
   canonicalInstrumentId: string;
   provider: MpoFaeProvider;
   venue: string;
+  exchange?: string | null;
+  broker?: string | null;
   reason: string;
   timestampMs: number;
 }
@@ -90,6 +96,10 @@ function isProvider(value: unknown): value is MpoFaeProvider {
 function isTimestamp(value: unknown): value is number {
   return Number.isSafeInteger(value) && Number(value) >= 0;
 }
+function isOptionalSourceIdentity(value: unknown): boolean {
+  return value === undefined || value === null ||
+    (typeof value === "string" && value.trim().length > 0 && value.length <= 96);
+}
 
 export function parseMpoFaeServerMessage(raw: unknown, maxMessageBytes = DEFAULT_MAX_MESSAGE_BYTES): MpoFaeServerMessage {
   if (typeof raw !== "string" || new TextEncoder().encode(raw).byteLength > maxMessageBytes) {
@@ -115,6 +125,7 @@ export function parseMpoFaeServerMessage(raw: unknown, maxMessageBytes = DEFAULT
     if (value.schemaVersion !== 1 || typeof value.canonicalInstrumentId !== "string" ||
         !CANONICAL_UUID.test(value.canonicalInstrumentId) || !isProvider(value.provider) ||
         typeof value.venue !== "string" || value.venue.length < 1 || value.venue.length > 96 ||
+        !isOptionalSourceIdentity(value.exchange) || !isOptionalSourceIdentity(value.broker) ||
         typeof value.marketType !== "string" ||
         !["connecting", "live", "stale", "reconnecting", "error", "stopped"].includes(String(value.status)) ||
         !(value.reason === null || typeof value.reason === "string") ||
@@ -126,7 +137,8 @@ export function parseMpoFaeServerMessage(raw: unknown, maxMessageBytes = DEFAULT
   if (value.type === "book_reset") {
     if (value.schemaVersion !== 1 || typeof value.canonicalInstrumentId !== "string" ||
         !CANONICAL_UUID.test(value.canonicalInstrumentId) || !isProvider(value.provider) ||
-        typeof value.venue !== "string" || typeof value.reason !== "string" || !isTimestamp(value.timestampMs)) {
+        typeof value.venue !== "string" || !isOptionalSourceIdentity(value.exchange) ||
+        !isOptionalSourceIdentity(value.broker) || typeof value.reason !== "string" || !isTimestamp(value.timestampMs)) {
       throw new Error("MPOFAE book reset failed validation.");
     }
     return value as unknown as MpoFaeBookReset;
@@ -135,9 +147,12 @@ export function parseMpoFaeServerMessage(raw: unknown, maxMessageBytes = DEFAULT
     if (value.schemaVersion !== 1 || typeof value.canonicalInstrumentId !== "string" ||
         !CANONICAL_UUID.test(value.canonicalInstrumentId) || !isProvider(value.provider) ||
         typeof value.venue !== "string" || value.venue.length < 1 || value.venue.length > 96 ||
+        !isOptionalSourceIdentity(value.exchange) || !isOptionalSourceIdentity(value.broker) ||
         !(value.providerTimestampMs === null || typeof value.providerTimestampMs === "string" || isTimestamp(value.providerTimestampMs)) ||
         !isTimestamp(value.receivedAtMs) || typeof value.sequenceIntegrity !== "string" ||
         !isRecord(value.event) || value.event.provider !== value.provider || value.event.venue !== value.venue ||
+        (value.event.exchange ?? null) !== (value.exchange ?? null) ||
+        (value.event.broker ?? null) !== (value.broker ?? null) ||
         typeof value.event.type !== "string") {
       throw new Error("MPOFAE market-data event failed validation.");
     }
