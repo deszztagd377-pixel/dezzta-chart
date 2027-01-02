@@ -53,12 +53,15 @@ export default function GlpeAnalysisPanel({ instrument, biquoteInstrument = null
       target,
       additionalSources: biquoteQuote && biquoteInstrument &&
         biquoteQuote.canonicalInstrumentId === biquoteInstrument.canonicalInstrumentId
+        biquoteQuote.venue === biquoteInstrument.venue
         ? [glpeSourceFromBiquoteQuote(biquoteQuote, "global")]
+        : []
         : [],
     },
   );
 
   const sourceRows = analysis?.components.E.sources ?? [];
+  const spreadRows = analysis?.components.D.spreads ?? [];
   const nativeInputCount = indicatorCapabilities.filter(item => item.hasNativeInputs).length;
   const implementedCount = indicatorCapabilities.filter(item =>
     item.calculationStatus === "NATIVE" || item.calculationStatus === "DERIVED",
@@ -146,6 +149,22 @@ export default function GlpeAnalysisPanel({ instrument, biquoteInstrument = null
               <li key={source.provider + "|" + source.venue + "|" + index}>
                 <span>{source.provider} · {source.venue}</span>
                 <span>{source.state.toUpperCase()}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="glpe-panel__spreads">
+        <strong>Normalized spread evidence</strong>
+        {spreadRows.length === 0 ? (
+          <p>No fresh, scope-eligible bid/ask spread is available.</p>
+        ) : (
+          <ul>
+            {spreadRows.map((spread, index) => (
+              <li key={spread.provider + "|" + spread.venue + "|" + index}>
+                <span>{spread.provider} · {spread.venue}{spread.provider === "biquote" ? " · INDICATIVE ONLY" : ""}</span>
+                <span>{spread.spreadBps.toFixed(2)} bps</span>
               </li>
             ))}
           </ul>
