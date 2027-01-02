@@ -1,4 +1,4 @@
-# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD 7cf7e8fe
+# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD 819f1e12 / BRANCH DOCS HEAD 70673a46
 
 **Branch:** `work/cloudflare-native-backend`  
 **Latest application code/test HEAD:** `819f1e12be5407a1ff6f7365eb60de5dc86971b4`  
@@ -7,7 +7,7 @@
 **Architecture:** MPOFAE provider-specific market data + GLPE Global-to-Local Precision Entry.  
 **Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader remains retired.  
 **Stage boundary:** Stage 1 remains OPEN/RED; successful CI, APK build, and Worker deployment do not close S1-b, Gate 10, or physical Android E2E.  
-**Previous exact-head verification:** Automated Tests #53295357216 — SUCCESS on code HEAD `7cf7e8fe` (backend 1,863 passed; frontend 890 passed, 1 skipped; live Binance WSS benchmark skipped). **Latest code HEAD:** `819f1e12`; Automated Tests #53296627569 and Android APK Build #53296627632 were PENDING at documentation update time. Android APK Build #53295357161 — SUCCESS; Full Git History Secret Audit #53295357167 — SUCCESS; `cek-selesai` #53295357202 — SUCCESS.
+**Latest branch-tip verification:** documentation-only branch tip `70673a46f12fc6d6eacee0380dee68046ffa8163` contains application code/test HEAD `819f1e12be5407a1ff6f7365eb60de5dc86971b4`. Automated Tests #53296802078 — SUCCESS (backend 1,863 passed; live Binance benchmark skipped by change-selection policy); Android APK Build #53296802104 — SUCCESS; Full Git History Secret Audit #53296802086 — SUCCESS; `cek-selesai` #53296802176 — SUCCESS. The previous Automated Tests #53296627569 was cancelled; it is superseded by the successful branch-tip run. Physical-device E2E remains NOT TESTED.
 **Preview:** [android-preview-7cf7e8fe99a9](https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-7cf7e8fe99a9), APK SHA-256 `6b64d44133f2ae4c13d25e681bcae694be1bf326178505c5d805dd245196b6bb`. Preview/debug only; no physical-device E2E.
 **PR #570:** OPEN and unmerged; do not merge without reconciling its divergent history.
 
@@ -196,3 +196,15 @@
 - The previous code head `7cf7e8fe` remains fully verified by Automated Tests #53295357216, Android APK Build #53295357161, Full Git History Secret Audit #53295357167 and `cek-selesai` #53295357202.
 
 **Stage status:** Stage 1 remains OPEN/RED. No authenticated real Binance WSS event, same-event Worker→APK proof, Gate 10 runtime acceptance or physical-device lifecycle E2E is claimed.
+
+
+## 2 Jan 2027 — exact branch-tip verification after GLPE source-identity hardening
+
+- Application change commit: [819f1e12](https://github.com/deszztagd377-pixel/dezzta-chart/commit/819f1e12be5407a1ff6f7365eb60de5dc86971b4). Whitespace-only provider/venue identities now force invalid source state and quality score 0; regression test verifies they cannot count as independent confirmation.
+- Branch tip at verification: [70673a46](https://github.com/deszztagd377-pixel/dezzta-chart/commit/70673a46f12fc6d6eacee0380dee68046ffa8163), documentation-only on top of application code HEAD 819f1e12.
+- Automated Tests [#53296802078](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53296802078) — SUCCESS. Backend: 1,863 passed in 92.82s. Cloudflare runtime/DO contracts, provider parser tests, frontend tests, typecheck, build, backend tests, Redis/SQLite container smoke and dependency/security checks completed successfully. Binance live WSS benchmark was SKIPPED by the workflow change-selection policy; no new live WSS event is inferred.
+- Android APK Build [#53296802104](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53296802104) — SUCCESS; APK assembly, package/signature/checksum/provenance checks and opt-in preview publishing passed. This remains a CI debug/preview artifact, not physical-device E2E evidence.
+- Full Git History Secret Audit [#53296802086](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53296802086) — SUCCESS. `cek-selesai` [#53296802176](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53296802176) — SUCCESS.
+- Earlier Automated Tests #53296627569 ended CANCELLED; it is not treated as a pass. The later exact branch-tip run #53296802078 is the passing evidence.
+- PR #570 remains OPEN and mergeable=false; current comparison is DIVERGED (130 ahead / 218 behind). Do not merge wholesale; preserve target-branch implementation until individual diffs are reconciled and retested.
+- Stage 1 remains OPEN/RED. Gate 10 runtime acceptance remains 0/10; authenticated same-event Worker→APK, provider rights/zero-cost approvals, authenticated user ON/OFF persistence, and physical-device lifecycle E2E remain outstanding. No production feed was activated by this verification.
