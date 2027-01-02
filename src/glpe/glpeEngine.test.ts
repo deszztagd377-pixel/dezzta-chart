@@ -201,6 +201,31 @@ describe("GLPE six-component decision engine", () => {
     expect(result.components.F.invalidators).toContain("one_or_more_sources_stale");
   });
 
+  it("rejects malformed global-reference bias values instead of converting them to SELL", () => {
+    const result = evaluateGlpe({
+      mode: "GLOBAL_MODE",
+      target,
+      sources: [],
+      globalReferences: [{
+        id: "invalid-bias",
+        provider: "reference-provider",
+        venue: "reference:macro",
+        symbol: "BTCUSDT",
+        assetClass: "crypto",
+        relationship: "macro_context",
+        bias: "WAIT" as "BUY BIAS",
+        strength: 1,
+        quality: 100,
+        observedAtMs: now,
+      }],
+      nowMs: now,
+      minIndependentSources: 1,
+    });
+    expect(result.decision.bias).toBe("WAIT");
+    expect(result.components.A.referenceCount).toBe(0);
+    expect(result.components.B.confirmed).toBe(false);
+  });
+
   it("does not mix perpetual feeds into a Spot target", () => {
     const perpetualSource = {
       ...source("lighter", "lighter:perpetual", "global", 9, 1),
