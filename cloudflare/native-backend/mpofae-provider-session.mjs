@@ -555,6 +555,7 @@ export class MpoFaeProviderSession {
           signal: controller.signal,
         });
         if (!response.ok) throw new Error("strike_trade_backfill_http_" + response.status);
+        if (this.stopped || state.marketSocket !== socket || controller.signal.aborted) return;
         const payload = await response.text();
         if (this.stopped || state.marketSocket !== socket || controller.signal.aborted) return;
         const rows = parseStrikeRestTrades(payload, {

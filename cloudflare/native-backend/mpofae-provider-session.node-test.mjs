@@ -227,12 +227,17 @@ test("MPOFAE Strike trade sequence gap is backfilled from REST before forwarding
   await session.stop("test_complete");
 });
 
-test("MPOFAE Strike OFF aborts an in-flight trade backfill before any post-OFF event is emitted", async () => {
+test("MPOFAE Strike OFF aborts an in-flight trade backfill before reading or emitting its response body", async () => {
   let resolveBackfill;
+  let backfillSignal;
+  let responseBodyRead = false;
   const { session, downstreamSocket, upstream } = makeSession({
     provider: "strike_finance", marketId: null, symbol: "BTC-USD", marketType: "perpetual",
     venue: "strike_finance:perpetual", sequenceMode: "consecutive",
-  }, { fetchImpl: () => new Promise(resolve => { resolveBackfill = resolve; }) });
+  }, { fetchImpl: (_url, options) => new Promise(resolve => {
+    backfillSignal = options.signal;
+    resolveBackfill = resolve;
+  }) });
   const marketSocket = FakeUpstreamSocket.instances[1];
   upstream.open();
   marketSocket.open();
@@ -249,14 +254,16 @@ test("MPOFAE Strike OFF aborts an in-flight trade backfill before any post-OFF e
 
   const stopped = await session.stop("user_off");
   assert.equal(stopped.confirmed, true);
+  assert.equal(backfillSignal.aborted, true);
   resolveBackfill({
     ok: true,
-    json: async () => [
-      { id: "3001", seq: "101", price: "101", qty: "1", time: 1797076851201, isBuyerMaker: false, order_type: "fill" },
-      { id: "3002", seq: "102", price: "102", qty: "1", time: 1797076851202, isBuyerMaker: false, order_type: "fill" },
-    ],
+    text: async () => {
+      responseBodyRead = true;
+      return '[{"id":9007199254741001,"seq":9007199254740993,"price":"101","qty":"1","time":1797076851201,"isBuyerMaker":false,"order_type":"fill"},{"id":9007199254741002,"seq":9007199254740994,"price":"102","qty":"1","time":1797076851202,"isBuyerMaker":false,"order_type":"fill"}]';
+    },
   });
   await new Promise(resolve => setImmediate(resolve));
+  assert.equal(responseBodyRead, false, "OFF must stop before reading a late REST response body");
 
   const trades = downstreamSocket.sent.map(value => JSON.parse(value))
     .filter(value => value.type === "market_data" && value.event.type === "trade");
