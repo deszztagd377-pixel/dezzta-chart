@@ -128,3 +128,13 @@
 - Production probe terakhir: `/health` 200, `/ready` 200, `/v1/providers/health` 200, `/v1/public/auth/config` 503 (`firebase_client_config_not_configured`). Read-only Cloudflare inventory menunjukkan `FIREBASE_PROJECT_ID` dan `FIREBASE_WEB_API_KEY` ada, tetapi `FIREBASE_APP_ID` binding tidak ada. Jangan mengklaim autentikasi APK pulih hanya karena build berhasil.
 - Provider health: Binance Spot partial (1,389 mapping; WSS event dan Android E2E belum verified); BiQuote blocked (source approval false, mapping 0); Lighter, Strike, Alcor, Hibachi rights-verification-blocked (mapping 0); cTrader retired. MPOFAE/WebSocket/OHLCV production controls OFF; tidak ada feed diaktifkan.
 - Stage 1 tetap RED/OPEN. S1-b BLOCKED; S1-d YELLOW/Gate 10 0/10; S1-e dan S1-f YELLOW karena physical-device E2E belum dilakukan. Tidak ada acceptance criterion yang ditutup oleh CI saja.
+
+
+## 2 Jan 2027 — Firebase public client config deployment guard (24a2d78)
+
+- Added `scripts/verify-firebase-public-config.mjs` to verify the production `/v1/public/auth/config` response against the checked-in Cloudflare Worker App ID. The verifier validates HTTPS, HTTP status, project ID, auth domain and App ID; it never prints or returns the API key.
+- Added four regression tests covering valid configuration, HTTP 503, App ID mismatch and non-HTTPS rejection. Local execution: `node --test scripts/verify-firebase-public-config.node-test.mjs` — **4/4 passed**; `node --check scripts/verify-firebase-public-config.mjs` — passed.
+- Wired the regression test into Automated Tests and the production endpoint verification into the post-deployment workflow. Both workflow files were read back from the branch and the new steps were confirmed present.
+- Commit: [24a2d785d8c7bd4017664209c4d91d4a56084d82](https://github.com/deszztagd377-pixel/dezzta-chart/commit/24a2d785d8c7bd4017664209c4d91d4a56084d82), branch `work/cloudflare-native-backend`.
+- No exact-head GitHub Actions run is visible yet for this commit; no CI result is claimed. The Cloudflare read-only version inventory still showed deployed native Worker version 65 from 08:32 UTC without a `FIREBASE_APP_ID` binding. The App ID source change is committed but production deployment/read-back remains unverified.
+- No feed control, provider approval flag, D1 row, provider roster, or Stage acceptance criterion was changed. Production feeds remain OFF. S1-b remains BLOCKED pending deployed auth config, owner-authenticated same-event Worker→APK proof and physical-device E2E; Stage 1 remains OPEN/RED.
