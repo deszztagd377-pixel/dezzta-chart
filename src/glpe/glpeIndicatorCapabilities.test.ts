@@ -36,8 +36,12 @@ describe("GLPE 25-indicator capability registry", () => {
         Array.from({ length: 25 }, (_, index) => index + 1),
       );
       expect(mapped.find(item => item.id === 25)?.nativeProviders[assetClass]).toEqual(["biquote"]);
+      expect(mapped.find(item => item.id === 25)?.availableProviders).toEqual(["biquote"]);
+      expect(mapped.find(item => item.id === 25)?.hasNativeInputs).toBe(true);
       for (const id of Array.from({ length: 24 }, (_, index) => index + 1)) {
         expect(mapped.find(item => item.id === id)?.nativeProviders[assetClass] ?? []).toEqual([]);
+        expect(mapped.find(item => item.id === id)?.availableProviders).toEqual([]);
+        expect(mapped.find(item => item.id === id)?.hasNativeInputs).toBe(false);
       }
     }
   });
