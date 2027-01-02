@@ -360,7 +360,7 @@ describe("provider-published instrument calibration metadata", () => {
       minPrice: "0.01", maxPrice: "1000000",
       minQuantity: "0.0001", maxQuantity: "9000",
       minNotional: "5", marketQuantityIncrement: "0.000001",
-      marketStatus: "TRADING", depthSemantics: "L2",
+      marketStatus: "TRADING", depthSemantics: "L1",
     });
   });
 
