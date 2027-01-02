@@ -174,8 +174,8 @@ function validScale(value: number | undefined): value is number {
 }
 
 function normalizeAlcorPrice(raw: string, profile: Pick<MarketCalibrationProfile, "lotSize" | "baseDecimals" | "quoteDecimals">): string | null {
-  if (!/^(?:0|[1-9]\\d*)$/.test(raw) ||
-      !profile.lotSize || !/^[1-9]\\d*$/.test(profile.lotSize) ||
+  if (!/^(?:0|[1-9]\d*)$/.test(raw) ||
+      !profile.lotSize || !/^[1-9]\d*$/.test(profile.lotSize) ||
       !validScale(profile.baseDecimals) || !validScale(profile.quoteDecimals)) return null;
   const denominator = BigInt(profile.lotSize) * 10n ** BigInt(profile.quoteDecimals);
   const numerator = BigInt(raw) * 10n ** BigInt(profile.baseDecimals) * 10n ** 24n;
@@ -187,22 +187,22 @@ export function normalizeMarketPrice(raw: string, profile: MarketCalibrationProf
   const encoding = profile.priceEncoding ?? "decimal";
   if (encoding === "decimal") return raw;
   if (encoding === "integer_scaled") {
-    if (!/^[1-9]\\d*$/.test(raw) || !validScale(profile.priceDecimals)) return null;
+    if (!/^[1-9]\d*$/.test(raw) || !validScale(profile.priceDecimals)) return null;
     return formatScaledInteger(BigInt(raw), profile.priceDecimals);
   }
   return normalizeAlcorPrice(raw, profile);
 }
 
 export function normalizeMarketQuantity(raw: string, profile: MarketCalibrationProfile): string | null {
-  if (typeof raw !== "string" || !/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(raw)) return null;
+  if (typeof raw !== "string" || !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(raw)) return null;
   const encoding = profile.quantityEncoding ?? "decimal";
   if (encoding === "decimal") return raw;
   if (encoding === "integer_scaled") {
-    if (!/^[1-9]\\d*$/.test(raw) || !validScale(profile.sizeDecimals)) return null;
+    if (!/^[1-9]\d*$/.test(raw) || !validScale(profile.sizeDecimals)) return null;
     return formatScaledInteger(BigInt(raw), profile.sizeDecimals);
   }
   const quantity = decimalParts(raw);
-  if (!quantity || !profile.lotSize || !/^[1-9]\\d*$/.test(profile.lotSize) ||
+  if (!quantity || !profile.lotSize || !/^[1-9]\d*$/.test(profile.lotSize) ||
       !validScale(profile.baseDecimals)) return null;
   const numerator = quantity.integer * BigInt(profile.lotSize);
   const scale = quantity.scale + profile.baseDecimals;
