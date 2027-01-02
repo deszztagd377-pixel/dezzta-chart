@@ -38,6 +38,10 @@ export interface GlpeSourceInput {
   canonicalInstrumentId: string;
   provider: string;
   venue: string;
+  /** Explicit exchange identity; never inferred from a venue label. */
+  exchange?: string | null;
+  /** Explicit broker identity; never inferred from a provider or venue label. */
+  broker?: string | null;
   /** Optional normalized upstream liquidity-source identity for independence checks. */
   liquiditySourceId?: string | null;
   marketType: string;
@@ -92,6 +96,8 @@ export interface GlpeSourceQuality {
   qualityScore: number;
   state: "good" | "degraded" | "stale" | "invalid";
   sequenceIntegrity: string | null;
+  calibrationStatus: "valid" | "degraded" | "unverified" | null;
+  calibrationLimitations: readonly string[];
   signal: GlpeBias;
   signalScore: number;
 }
@@ -438,7 +444,8 @@ function normalizedSpread(
     const calibrationIdentity = {
       assetClass: target.assetClass,
       provider: source.provider,
-      exchange: source.venue,
+      exchange: source.exchange ?? undefined,
+      broker: source.broker ?? undefined,
       instrumentId: source.canonicalInstrumentId,
     };
     const profile = resolveMarketCalibration(calibrationIdentity, registry);
@@ -457,6 +464,9 @@ function normalizedSpread(
         calibrated.normalized.bid === null || calibrated.normalized.ask === null ||
         !Number.isFinite(Number(calibrated.normalized.bid)) || !Number.isFinite(Number(calibrated.normalized.ask)) ||
         calibrated.metrics.mid === null || calibrated.metrics.spread === null || calibrated.metrics.spreadBps === null) return null;
+    const missingCoreSpecification = profile.tickSize === undefined || profile.pricePrecision === undefined;
+    const calibrationStatus = calibrated.status === "valid" && missingCoreSpecification
+      ? "unverified" : calibrated.status;
     return Object.freeze({
       provider: source.provider,
       venue: source.venue,
@@ -465,7 +475,7 @@ function normalizedSpread(
       mid: calibrated.metrics.mid!,
       spread: calibrated.metrics.spread!,
       spreadBps: calibrated.metrics.spreadBps!,
-      calibrationStatus: calibrated.status,
+      calibrationStatus,
       calibrationLimitations: calibrated.limitations,
     });
   }
@@ -565,6 +575,9 @@ function sourceAnalysis(
   const score = signalParts.length === 0 ? 0 :
     signalParts.reduce((sum, value) => sum + value, 0) / signalParts.length;
   const spread = normalizedSpread(source, nowMs, maxAgeMs, target, calibrationRegistry);
+  const calibrationPenalty = spread === null ? 0
+    : spread.calibrationStatus === "unverified" ? 25
+      : spread.calibrationStatus === "degraded" ? 10 : 0;
   const sequence = latestEvent?.sequenceIntegrity ?? null;
   const sequenceGood = sequence === "sequence_validated" ||
     sequence === "snapshot_seeded" || sequence === "provider_trade_id_deduplicated" ||
@@ -577,7 +590,7 @@ function sourceAnalysis(
     typeof source.venue !== "string" || !source.venue.trim();
   const qualityScore = invalidFutureTime || invalidSourceIdentity ? 0 : Math.max(0,
     (fresh ? 40 : 0) + (sequenceGood ? 30 : sequenceDegraded ? 10 : 0) +
-    (hasUsableInput ? 30 : 0) - (crossedBook ? 30 : 0));
+    (hasUsableInput ? 30 : 0) - (crossedBook ? 30 : 0) - calibrationPenalty);
   const state = invalidFutureTime || invalidSourceIdentity
     ? "invalid" : stale ? "stale" : qualityScore >= 80 ? "good" : "degraded";
   const signal = state === "invalid" || state === "stale" ? "WAIT" : biasFromScore(score);
@@ -593,6 +606,8 @@ function sourceAnalysis(
       qualityScore,
       state,
       sequenceIntegrity: sequence,
+      calibrationStatus: spread?.calibrationStatus ?? null,
+      calibrationLimitations: spread?.calibrationLimitations ?? Object.freeze([]),
       signal,
       signalScore: score,
     }),
