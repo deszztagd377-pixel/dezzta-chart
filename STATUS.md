@@ -218,3 +218,11 @@
 - Existing legacy runner-relay and WSS-lifetime-probe Worker scripts were observed in the account inventory; neither was changed or used as a new execution path.
 - No Stage status changed. Stage 1 remains OPEN/RED; S1-b remains BLOCKED; Gate 10 runtime acceptance remains 0/10; physical-device E2E remains NOT TESTED. No provider rights or production feed approval flags were changed.
 - Evidence: Cloudflare read-only Workers API, native-backend architecture read-back, and D1 read-only query (0 rows written). Branch: `work/cloudflare-native-backend`. Documentation-only commit follows the AGENTS.md authoritative directive addendum.
+
+
+## 2 Jan 2027 — Gate 10 workflow and PR divergence correction
+
+- Verified against the repository default branch `main`: both `.github/workflows/gate10-health-alert.yml` and `.github/workflows/gate10-identity-smoke.yml` return GitHub 404 on `main`, while both files exist on `work/cloudflare-native-backend`. The current default-branch state therefore cannot dispatch these workflows by their current branch-only presence. No change was made to `main`; do not claim Gate 10 runtime closure from the workflow files or their unit tests.
+- Fresh GitHub compare for PR #570 at 2027-01-02 13:00 UTC: `fix/mpofae-strike-market-contract-and-gate-diagnostics` is **130 commits ahead / 232 behind** `work/cloudflare-native-backend`, status **DIVERGED**. This supersedes the earlier 218-behind note. The PR remains OPEN and unmergeable; do not merge wholesale.
+- Owner's 2 Jan master directive explicitly retires cTrader, while the legacy Stage 1 checklist still contains an S1-c cTrader WSS acceptance item. Do not reactivate cTrader or silently rewrite the acceptance criterion. Keep S1-c unclosed and record the conflict as requiring owner resolution; Stage 1 remains RED.
+- The latest D1 read-only check still reports 17 migrations, 1,389 canonical instruments, zero MPOFAE provider mappings, zero enabled per-user feed controls, and all global feed controls OFF. No production state changed.
