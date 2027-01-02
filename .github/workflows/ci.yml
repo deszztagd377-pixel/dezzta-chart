@@ -274,6 +274,8 @@ jobs:
       - name: Test Cloudflare-native BIQUOTE Durable Object contracts
         if: ${{ always() && !cancelled() }}
         run: |
+          node --check cloudflare/native-backend/biquote-provider-gates.mjs
+          node --test cloudflare/native-backend/biquote-provider-gates.node-test.mjs
           node --check cloudflare/native-backend/quote-subscription-registry.mjs
           node --test cloudflare/native-backend/quote-subscription-registry.node-test.mjs
           node --check cloudflare/native-backend/quote-hub.mjs
