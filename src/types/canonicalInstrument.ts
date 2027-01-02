@@ -38,6 +38,12 @@ export interface CanonicalInstrument {
   expirationDate: string | null;
   /** Exact positive decimal strings; never parse through Number for identity metadata. */
   contractMultiplier: string | null;
+  /** Optional provider-verified contract and trading specification metadata. */
+  contractSize?: string | null;
+  tickValue?: string | null;
+  lotSize?: string | null;
+  pricePrecision?: number | null;
+  quantityPrecision?: number | null;
   tickSize: string | null;
   quantityIncrement: string | null;
   optionRight: 'call' | 'put' | null;
