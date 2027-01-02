@@ -1,15 +1,33 @@
-# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — APPLICATION CODE HEAD 819f1e12
+# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD c43e251
 
 **Branch:** `work/cloudflare-native-backend`  
-**Latest application code/test HEAD:** `819f1e12be5407a1ff6f7365eb60de5dc86971b4`  
-**Latest provider/backend code head:** `e1e62ee6beabf554697e6aa5d9936976be2b3ab6`  
-**Latest recorded production deployment:** GitHub Actions #53287587325 — SUCCESS on code HEAD `24a2d78`; this does not deploy or prove the later GLPE hardening commit `819f1e12` in production.  
+**Current code/test HEAD:** `c43e251d48cf76d59c7bd2ee224ac767fbdd2560`  
+**Latest production deployment:** GitHub Actions #53287587325 on code HEAD `24a2d78`. This deployment predates PR #574 and PR #575; neither merged PR is claimed as production-deployed.  
 **Architecture:** MPOFAE provider-specific market data + GLPE Global-to-Local Precision Entry.  
-**Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader remains retired.  
-**Stage boundary:** Stage 1 remains OPEN/RED; successful CI, APK build, and Worker deployment do not close S1-b, Gate 10, or physical Android E2E.  
-**Latest branch-tip verification:** documentation-only branch tip `70673a46f12fc6d6eacee0380dee68046ffa8163` contains application code/test HEAD `819f1e12be5407a1ff6f7365eb60de5dc86971b4`. **Latest documentation-only branch tip after this session:** `a59a1e5fc707dc2ec260267029b71be39d52acb4`; no new CI run was triggered for documentation-only paths. Latest exact code/test verification remains the `819f1e12` branch-tip runs recorded below. Automated Tests #53296802078 — SUCCESS (backend 1,863 passed; live Binance benchmark skipped by change-selection policy); Android APK Build #53296802104 — SUCCESS; Full Git History Secret Audit #53296802086 — SUCCESS; `cek-selesai` #53296802176 — SUCCESS. The previous Automated Tests #53296627569 was cancelled; it is superseded by the successful branch-tip run. Physical-device E2E remains NOT TESTED.
-**Latest CI preview:** [android-preview-70673a46f12f](https://github.com/deszztagd377-pixel/dezzta-chart/releases/tag/android-preview-70673a46f12f), APK SHA-256 `d4cc26ae173cd3951e2c49162b2acc3051ad2335c303ee0fb213f7aef69e42c2`. Debug/preview only; no physical-device E2E.
-**PR #570:** OPEN and unmerged; do not merge without reconciling its divergent history.
+**Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader remains retired.
+
+## Exact-head engineering results
+
+- **PR #574 — merged** at `20891c33197284e1521ea1d5818db13b7d416eb4`. Added source-specific calibration identity, provider metadata mappers and regression tests. Exact-head Automated Tests #53321797380, Android APK Build #53321797392, Full Git History Secret Audit #53321797442 and `cek-selesai` #53321797360 succeeded. The PR established calibration primitives; it did not wire provider metadata into the live APK data path.
+- **PR #575 — merged** at `c43e251d48cf76d59c7bd2ee224ac767fbdd2560`. GLPE now applies the calibration registry to the freshest available L1 quote or L2 best-book snapshot instead of bypassing calibration for L2-derived spread. Added exact-decimal best bid/ask extraction and a regression test. Exact-head Automated Tests #53323945290, Android APK Build #53323945311, Full Git History Secret Audit #53323945310 and `cek-selesai` #53323945297 succeeded.
+- **PR #576 — OPEN / DRAFT** at head `16f6ffce9510e8cadc3d30373edcaee60e34f298`. It adds a Binance Spot metadata ingestion path (PRICE_FILTER, LOT_SIZE, MARKET_LOT_SIZE, NOTIONAL), D1 migration 0018, readback, client parsing and GLPE runtime registry wiring. CI is running. It is deliberately not merged or deployed: public API access does not establish redistribution rights. Keep it `BLOCKED — RIGHTS VERIFICATION` until written permission for the intended DEZZTA use is established.
+
+## Calibration truth boundary
+
+- Source-specific calibration primitives and L2 snapshot calibration are merged in repository code.
+- The live APK path is not yet fully calibrated for all providers. The selected Binance Spot instrument still needs verified exchangeInfo filters to reach the runtime registry; PR #576 contains that implementation but remains draft.
+- Lighter, Strike Finance, Alcor, Hibachi and BiQuote do not yet have complete live provider-specific calibration profiles connected to every runtime feed. Missing metadata must remain UNVERIFIED; no tick size, contract multiplier, lot size or broker equivalence may be inferred.
+- No cross-venue order books are merged. Venue attribution and instrument identity remain mandatory.
+
+## Stage and release status
+
+- **Stage 1: 🔴 OPEN / RED.** S1-a YELLOW; S1-b BLOCKED; S1-c YELLOW; S1-d YELLOW; S1-e YELLOW; S1-f YELLOW; S1-g YELLOW. Gate 10 remains 0/10 formally accepted.
+- Binance → Worker → APK same-event proof is not established. Authenticated per-user ON/OFF persistence and physical Android device E2E are not established.
+- Android APK build success is CI evidence only; it is not physical-device acceptance.
+- No production deployment is claimed for the new calibration code. No feed has been activated by these PRs.
+- Owner deadline remains **5 January 2027 for Stage 1–3** and **7 January 2027 for Stage 4–6**. No acceptance criteria or scope have been reduced.
+
+**Historical checkpoints below are preserved as historical evidence and are superseded by this checkpoint where their branch heads or statuses differ.**
 
 ## 2 Jan 2027 — exact-head engineering, compliance gate and production verification
 
