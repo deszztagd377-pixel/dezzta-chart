@@ -365,6 +365,8 @@ describe("GLPE six-component decision engine", () => {
           event: { type: "trade", takerSide: "buy", quantity: "2" },
           payloadStored: true,
         }],
+        bookSnapshot: null,
+        bookEventsSinceSnapshot: [],
         lastReceivedAtMs: now,
         lastProviderTimestampMs: now - 1,
         sequenceIntegrity: "sequence_validated",
