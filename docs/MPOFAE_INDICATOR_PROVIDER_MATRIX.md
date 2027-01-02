@@ -127,3 +127,14 @@ Do not merge the L2 and L3 feeds into one book. Strike L3 uses a per-symbol cons
 ### Production Worker deployment (not provider-feed activation)
 
 [Deployment and post-deploy verification #53235624995](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53235624995): SUCCESS. D1 migration ledger 17/17; no pending migrations; public Binance catalogue 1,389 fresh and duplicate-free; Global WebSocket OFF; OHLCV OFF. HTTP health 200, Capacitor CORS preflight 204, public catalogue readback 200, public WSS health/readiness 200. Authenticated live probe was not attempted without owner-authorized smoke inputs; spot account feed expected ON=false and route failed closed with 503; cTrader returned 410 retired. This does not prove provider WSS through Worker/DO into Android.
+
+
+## Machine-readable capability registry — 2 January 2027
+
+- Runtime registry: `src/glpe/glpeIndicatorCapabilities.ts`.
+- Tests: `src/glpe/glpeIndicatorCapabilities.test.ts`.
+- Hook integration: `src/glpe/useGlpeAnalysis.ts` exposes only the capability rows relevant to the selected target asset class.
+- The registry records the fixed 25 indicator identities, required inputs, provider/source mapping, calculation status and limitations. `nativeProviders` describes source-input capability only; `calculationStatus` describes whether the indicator algorithm itself is implemented/verified. These are deliberately separate.
+- The current FX, precious-metals and index-CFD mapping lists BiQuote indicative L1 only for potential quote/reference comparison. It does not provide executed trades, traded volume, MBO or depth, and one provider alone is not independent multi-provider confirmation.
+- Crypto mappings are limited to the actual source contracts: Binance/Lighter/Hibachi/Alcor trades where side semantics qualify; Binance/Lighter/Hibachi/Strike/Alcor book inputs where their depth contracts qualify; Strike/Alcor L3 order lifecycle; Lighter explicit liquidation/deleverage flags.
+- The registry is not proof of live production availability, redistribution rights, Worker-to-Android delivery, or completion of any indicator algorithm. All 25 indicator calculations remain individually gated; TRADERMAP PRO remains unavailable pending an owner-approved feature definition.
