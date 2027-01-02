@@ -199,6 +199,34 @@ test("GitHub Binance catalogue snapshot builder accepts only valid active Spot i
   }, receivedAtMs), /duplicate/);
 });
 
+test("Binance catalogue snapshot preserves exact provider-published precision and quantity filters", () => {
+  const snapshot = buildBinanceSpotCatalogSnapshot({
+    symbols: [{
+      symbol: "BTCUSDT",
+      baseAsset: "BTC",
+      quoteAsset: "USDT",
+      status: "TRADING",
+      isSpotTradingAllowed: true,
+      filters: [
+        { filterType: "PRICE_FILTER", minPrice: "0.01", maxPrice: "1000000", tickSize: "0.01" },
+        { filterType: "LOT_SIZE", minQty: "0.0001", maxQty: "9000", stepSize: "0.0001" },
+        { filterType: "MARKET_LOT_SIZE", minQty: "0", maxQty: "500", stepSize: "0" },
+        { filterType: "NOTIONAL", minNotional: "5", maxNotional: "100000000" },
+      ],
+    }],
+  }, 1_800_000_000_000);
+  assert.deepEqual(snapshot.instruments[0].calibrationMetadata, {
+    symbol: "BTCUSDT",
+    status: "TRADING",
+    filters: [
+      { filterType: "PRICE_FILTER", minPrice: "0.01", maxPrice: "1000000", tickSize: "0.01" },
+      { filterType: "LOT_SIZE", minQty: "0.0001", maxQty: "9000", stepSize: "0.0001" },
+      { filterType: "MARKET_LOT_SIZE", minQty: "0", maxQty: "500", stepSize: "0" },
+      { filterType: "NOTIONAL", minNotional: "5", maxNotional: "100000000" },
+    ],
+  });
+});
+
 test("Binance catalogue snapshot builder accepts valid one-character base assets", () => {
   const snapshot = buildBinanceSpotCatalogSnapshot({
     symbols: [{
@@ -275,9 +303,18 @@ function makeDb(
 }
 
 test("public Spot catalogue is readable without Firebase login and fails closed until D1 parity is ready", async () => {
+  const calibrationMetadata = {
+    symbol: "BTCUSDT",
+    status: "TRADING",
+    filters: [
+      { filterType: "PRICE_FILTER", tickSize: "0.01", minPrice: "0.01", maxPrice: "1000000" },
+      { filterType: "LOT_SIZE", stepSize: "0.0001", minQty: "0.0001", maxQty: "9000" },
+    ],
+  };
   const rows = [{
     canonicalInstrumentId: "11111111-1111-4111-8111-111111111111",
     symbol: "BTCUSDT", rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT", venue: "binance",
+    calibrationMetadataJson: JSON.stringify(calibrationMetadata),
   }];
   const calls = [];
   const db = {
@@ -295,7 +332,11 @@ test("public Spot catalogue is readable without Firebase login and fails closed 
   assert.equal(response.status, 200);
   const payload = await response.json();
   assert.equal(payload.access, "public-read-only");
-  assert.deepEqual(payload.instruments, rows);
+  assert.deepEqual(payload.instruments, [{
+    canonicalInstrumentId: "11111111-1111-4111-8111-111111111111",
+    symbol: "BTCUSDT", rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT", venue: "binance",
+    calibrationMetadata,
+  }]);
   assert.equal(calls.length, 2);
   assert.ok(calls[1].includes("spot_provider_mappings"));
   assert.ok(!calls[1].includes("instrument_entitlements"));
@@ -1855,6 +1896,7 @@ test("owner catalog sync imports only allowlisted live Binance Spot metadata and
       let bindings = [];
       return {
         sql,
+        get bindings() { return bindings; },
         bind(...values) { bindings = values; return this; },
         async run() {
           stateUpdates.push({ sql, bindings });
@@ -1927,12 +1969,20 @@ test("owner catalogue sync persists a fresh browser-fetched Binance catalogue wi
       return items.map(() => ({ success: true }));
     },
   };
+  const calibrationMetadata = {
+    symbol: "BTCUSDT",
+    status: "TRADING",
+    filters: [
+      { filterType: "PRICE_FILTER", tickSize: "0.01", minPrice: "0.01", maxPrice: "1000000" },
+      { filterType: "LOT_SIZE", stepSize: "0.0001", minQty: "0.0001", maxQty: "9000" },
+    ],
+  };
   const snapshot = {
     source: "binance_public_exchange_info",
     sourceEndpoint: "https://data-api.binance.vision/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false",
     receivedAtMs: nowMs,
     instruments: [
-      { rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT" },
+      { rawSymbol: "BTCUSDT", baseAsset: "BTC", quoteAsset: "USDT", calibrationMetadata },
       { rawSymbol: "ETHUSDT", baseAsset: "ETH", quoteAsset: "USDT" },
     ],
   };
@@ -1956,6 +2006,8 @@ test("owner catalogue sync persists a fresh browser-fetched Binance catalogue wi
   assert.equal(body.providerActivationChanged, false);
   assert.equal(statements.filter(item => item.sql.includes("INSERT INTO instruments")).length, 2);
   assert.equal(statements.filter(item => item.sql.includes("INSERT INTO spot_provider_mappings")).length, 2);
+  const persistedCalibration = statements.find(item => item.sql.includes("INSERT INTO spot_provider_mappings"));
+  assert.equal(persistedCalibration.bindings[5], JSON.stringify(calibrationMetadata));
   assert.equal(stateUpdates.length, 2);
   assert.match(stateUpdates[1].sql, /SET sync_state='ready'/);
   assert.ok(!statements.some(item => /spot_market_data_control|UPDATE.*enabled/i.test(item.sql)));
