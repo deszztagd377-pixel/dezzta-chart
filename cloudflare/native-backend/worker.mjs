@@ -796,11 +796,15 @@ function normalizeBinanceSpotCalibrationMetadata(value, expectedSymbol) {
     MIN_NOTIONAL: ["minNotional", "notional"],
     NOTIONAL: ["minNotional", "notional", "maxNotional"],
   };
+  if (row.filters.length > 32) return "{}";
   const filters = [];
+  const seenFilterTypes = new Set();
   for (const raw of row.filters) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return "{}";
+    if (typeof raw.filterType !== "string" || !Object.prototype.hasOwnProperty.call(allowedFields, raw.filterType)) continue;
+    if (seenFilterTypes.has(raw.filterType)) return "{}";
+    seenFilterTypes.add(raw.filterType);
     const fields = allowedFields[raw.filterType];
-    if (!fields) continue;
     const normalized = { filterType: raw.filterType };
     for (const field of fields) {
       if (raw[field] === undefined) continue;
