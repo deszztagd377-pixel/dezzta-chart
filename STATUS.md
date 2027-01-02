@@ -1,3 +1,38 @@
+# CURRENT ENGINEERING CHECKPOINT — 2 JAN 2027 — CODE HEAD 5f1f15a
+
+**Branch:** `work/cloudflare-native-backend`  
+**Code HEAD:** `5f1f15a8e81230ffa14fd0d98e0b133f11d08139`  
+**Architecture:** MPOFAE provider-specific market data + GLPE Global-to-Local Precision Entry.  
+**Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader remains retired.  
+**Stage boundary:** Stage 1 remains OPEN/RED; this change does not close any Stage acceptance gate.  
+**PR #570:** OPEN and unmerged.
+
+## 2 Jan engineering delta — bounded MPOFAE L2 replay
+
+- `src/services/mpofaeMarketDataStore.ts`: retain the latest full L2 snapshot separately from the 32-event recent ring; retain an ordered, bounded list of book mutations since that snapshot.
+- If more than 31 book mutations arrive without a fresh snapshot, the store clears the replay anchor and moves to `resync_required`. It does not let GLPE calculate from an incomplete delta sequence.
+- A provider `book_reset` or oversized/omitted book payload clears the replay anchor and book mutation buffer.
+- `src/glpe/glpeEngine.ts`: construct GLPE input from the retained snapshot anchor, bounded book mutation sequence, and recent non-book events while preserving provider/venue attribution and event timestamps.
+- Tests added for snapshot retention after the recent-event ring rolls over, fail-closed behavior after the bounded delta window is exceeded, recovery on a fresh snapshot, and GLPE spread availability after 40 intervening trade events.
+
+## Exact-HEAD CI evidence
+
+- `cek-selesai` run [#53232723719](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53232723719) — SUCCESS at this HEAD.
+- Full Git History Secret Audit [#53232723718](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53232723718) — SUCCESS at this HEAD.
+- Automated Tests [#53232723722](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53232723722) — PENDING at checkpoint capture; no test-pass claim.
+- Android APK Build [#53232723709](https://github.com/deszztagd377-pixel/dezzta-chart/actions/runs/53232723709) — PENDING at checkpoint capture; the earlier build at parent code HEAD `d25d893` succeeded, but does not prove this HEAD builds.
+- No production deployment, provider live-event, Android E2E, or physical-device E2E is inferred from these CI jobs.
+
+## Remaining technical limits
+
+- Lighter replay requires validated sequence integrity.
+- Hibachi V1 does not expose a provider sequence in the currently integrated adapter; its replay must remain labelled with provider sequence unavailable.
+- Strike and Alcor L3/MBO lifecycle processing is separate from L2 replay and is not upgraded to GREEN by these changes.
+- Provider live WSS, rights/redistribution, zero-cost operational limits, instrument catalogue completeness, user-scoped lifecycle, and Android same-event proof remain separately gated.
+- The fixed six-provider roster and three GLPE user modes are unchanged.
+
+---
+
 # AUTHORITATIVE LIVE CHECKPOINT — 1 JAN 2027 — CODE HEAD f88d00a
 
 **Branch:** `work/cloudflare-native-backend`  
