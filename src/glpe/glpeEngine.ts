@@ -4,6 +4,11 @@ import type {
 } from "../services/mpofaeMarketDataStore";
 import type { SpotMarketEvent } from "../services/spotWebSocketClient";
 import type { BiquoteQuoteEvent } from "../services/biquoteQuoteClient";
+import {
+  calibrateMarketQuote,
+  resolveMarketCalibration,
+  type MarketCalibrationRegistry,
+} from "./universalMarketCalibration";
 
 export type GlpeMode =
   | "GLOBAL_MODE"
@@ -65,6 +70,7 @@ export interface GlpeEvaluationInput {
   nowMs?: number;
   maxAgeMs?: number;
   minIndependentSources?: number;
+  calibrationRegistry?: MarketCalibrationRegistry;
 }
 
 export interface GlpeNormalizedSpread {
@@ -75,6 +81,8 @@ export interface GlpeNormalizedSpread {
   mid: number;
   spread: number;
   spreadBps: number;
+  calibrationStatus?: "valid" | "degraded" | "unverified";
+  calibrationLimitations?: readonly string[];
 }
 
 export interface GlpeSourceQuality {
@@ -418,22 +426,62 @@ function normalizedSpread(
   source: GlpeSourceInput,
   nowMs: number,
   maxAgeMs: number,
+  target: GlpeTarget,
+  registry: MarketCalibrationRegistry,
 ): GlpeNormalizedSpread | null {
+  const quoteEvent = latestQuoteEvent(source);
+  if (quoteEvent) {
+    if (!eventIsFresh(quoteEvent, nowMs, maxAgeMs)) return null;
+    const event = record(quoteEvent.event);
+    const providerTimestampMs = timestamp(quoteEvent.providerTimestampMs);
+    if (!event || providerTimestampMs === null) return null;
+    const calibrationIdentity = {
+      assetClass: target.assetClass,
+      provider: source.provider,
+      exchange: source.venue,
+      instrumentId: source.canonicalInstrumentId,
+    };
+    const profile = resolveMarketCalibration(calibrationIdentity, registry);
+    const calibrated = calibrateMarketQuote({
+      ...calibrationIdentity,
+      venue: source.venue,
+      canonicalInstrumentId: source.canonicalInstrumentId,
+      symbol: typeof event.symbol === "string" ? event.symbol : target.symbol,
+      marketType: source.marketType,
+      bid: String(event.bid),
+      ask: String(event.ask),
+      providerTimestampMs,
+      receivedAtMs: quoteEvent.receivedAtMs,
+    }, { ...profile, maxQuoteAgeMs: profile.maxQuoteAgeMs ?? maxAgeMs }, nowMs);
+    if (calibrated.status === "invalid" || calibrated.status === "stale" ||
+        calibrated.metrics.bid === null || calibrated.metrics.ask === null) return null;
+    return Object.freeze({
+      provider: source.provider,
+      venue: source.venue,
+      bid: Number(calibrated.normalized.bid),
+      ask: Number(calibrated.normalized.ask),
+      mid: calibrated.metrics.mid!,
+      spread: calibrated.metrics.spread!,
+      spreadBps: calibrated.metrics.spreadBps!,
+      calibrationStatus: calibrated.status,
+      calibrationLimitations: calibrated.limitations,
+    });
+  }
   const quote = bestPrices(source, nowMs, maxAgeMs);
   if (!quote || quote.ask < quote.bid) return null;
-  const bestBid = quote.bid;
-  const bestAsk = quote.ask;
-  const mid = (bestBid + bestAsk) / 2;
+  const mid = (quote.bid + quote.ask) / 2;
   if (!Number.isFinite(mid) || mid <= 0) return null;
-  const spread = bestAsk - bestBid;
+  const spread = quote.ask - quote.bid;
   return Object.freeze({
     provider: source.provider,
     venue: source.venue,
-    bid: bestBid,
-    ask: bestAsk,
+    bid: quote.bid,
+    ask: quote.ask,
     mid,
     spread,
     spreadBps: spread / mid * 10_000,
+    calibrationStatus: "unverified",
+    calibrationLimitations: Object.freeze(["book_instrument_spec_not_registered"]),
   });
 }
 
@@ -491,7 +539,13 @@ function biasFromScore(score: number): GlpeBias {
   return "WAIT";
 }
 
-function sourceAnalysis(source: GlpeSourceInput, nowMs: number, maxAgeMs: number): SourceAnalysis {
+function sourceAnalysis(
+  source: GlpeSourceInput,
+  nowMs: number,
+  maxAgeMs: number,
+  target: GlpeTarget,
+  calibrationRegistry: MarketCalibrationRegistry,
+): SourceAnalysis {
   const receivedAt = source.lastReceivedAtMs;
   const ageMs = receivedAt === null ? null : nowMs - receivedAt;
   const latestEvent = source.events[source.events.length - 1] ?? null;
@@ -508,7 +562,7 @@ function sourceAnalysis(source: GlpeSourceInput, nowMs: number, maxAgeMs: number
     .filter((value): value is number => value !== null);
   const score = signalParts.length === 0 ? 0 :
     signalParts.reduce((sum, value) => sum + value, 0) / signalParts.length;
-  const spread = normalizedSpread(source, nowMs, maxAgeMs);
+  const spread = normalizedSpread(source, nowMs, maxAgeMs, target, calibrationRegistry);
   const sequence = latestEvent?.sequenceIntegrity ?? null;
   const sequenceGood = sequence === "sequence_validated" ||
     sequence === "snapshot_seeded" || sequence === "provider_trade_id_deduplicated" ||
@@ -754,9 +808,10 @@ export function evaluateGlpe(input: GlpeEvaluationInput): GlpeEvaluation {
         source.venue === input.target.selectedVenue &&
         source.events.some(event => event.type === "quote"))
     : [];
-  const analyses = matching.map(source => sourceAnalysis(source, nowMs, maxAgeMs));
+  const calibrationRegistry = input.calibrationRegistry ?? {};
+  const analyses = matching.map(source => sourceAnalysis(source, nowMs, maxAgeMs, input.target, calibrationRegistry));
   const indicativeSpreadAnalyses = indicativeSpreadSources.map(source =>
-    sourceAnalysis(source, nowMs, maxAgeMs));
+    sourceAnalysis(source, nowMs, maxAgeMs, input.target, calibrationRegistry));
   const globalCandidates = analyses.filter(source => source.input.scope === "global");
   const localCandidates = analyses.filter(source => {
     if (input.mode === "INDONESIA_MODE") return source.input.scope === "indonesia_local";
