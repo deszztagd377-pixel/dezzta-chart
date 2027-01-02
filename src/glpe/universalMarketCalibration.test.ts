@@ -352,7 +352,7 @@ describe("provider-published instrument calibration metadata", () => {
         { filterType: "PRICE_FILTER", tickSize: 0.01 },
         { filterType: "LOT_SIZE", stepSize: "0.001" },
       ],
-    })).toThrow("Binance tickSize must be a positive exact decimal string");
+    })).toThrow("Binance tickSize must be an exact decimal string");
   });
 
   it("keeps Lighter order integer scaling separate from decimal market-data values", () => {
