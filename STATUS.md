@@ -2,7 +2,6 @@
 
 **Branch:** `work/cloudflare-native-backend`  
 **Latest code/test HEAD:** `dde7995a4efd986e80a078b18152c6b4d776b57d`  
-**Documentation-only branch tip at checkpoint:** `1ea34ab3459fbeafa9a14528d780883eaeba1199`  
 **Last provider/backend code head:** `34901527b7874713570754a27030cbafa585a0de`  
 **Architecture:** MPOFAE provider-specific market data + GLPE Global-to-Local Precision Entry.  
 **Fixed roster:** Binance, Lighter, Strike Finance, BiQuote, Alcor Exchange, Hibachi. cTrader remains retired.  
