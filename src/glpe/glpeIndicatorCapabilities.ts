@@ -32,6 +32,12 @@ export interface GlpeIndicatorCapability {
   limitations: readonly string[];
 }
 
+export interface GlpeAssetClassIndicatorCapability extends GlpeIndicatorCapability {
+  assetClass: GlpeCapabilityAssetClass;
+  availableProviders: readonly GlpeCapabilityProvider[];
+  hasNativeInputs: boolean;
+}
+
 const CRYPTO_TRADES = ["binance", "lighter", "hibachi", "alcor_exchange"] as const satisfies readonly GlpeCapabilityProvider[];
 const CRYPTO_BOOKS = ["binance", "lighter", "hibachi", "strike_finance", "alcor_exchange"] as const satisfies readonly GlpeCapabilityProvider[];
 const CRYPTO_MBO = ["strike_finance", "alcor_exchange"] as const satisfies readonly GlpeCapabilityProvider[];
@@ -84,12 +90,16 @@ export function getGlpeIndicatorCapability(id: number): GlpeIndicatorCapability 
 
 export function getGlpeIndicatorCapabilitiesForAssetClass(
   assetClass: GlpeCapabilityAssetClass,
-): readonly GlpeIndicatorCapability[] {
+): readonly GlpeAssetClassIndicatorCapability[] {
   // Keep all 25 indicators visible for every asset class. An empty provider list
   // is an explicit UNAVAILABLE capability, not a reason to hide the indicator.
-  // Consumers must inspect nativeProviders[assetClass] and calculationStatus
-  // independently before enabling a calculation or rendering a value.
-  return GLPE_INDICATOR_CAPABILITIES;
+  // Source availability and algorithm implementation remain separate gates.
+  return GLPE_INDICATOR_CAPABILITIES.map(item => Object.freeze({
+    ...item,
+    assetClass,
+    availableProviders: item.nativeProviders[assetClass] ?? [],
+    hasNativeInputs: (item.nativeProviders[assetClass]?.length ?? 0) > 0,
+  }));
 }
 
 export function hasNativeGlpeIndicatorInputs(
