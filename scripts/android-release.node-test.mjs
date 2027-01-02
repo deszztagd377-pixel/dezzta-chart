@@ -89,4 +89,17 @@ test('Android workflow uses valid expressions and opt-in release publication', a
   assert.match(workflow, /inputs\.publish_preview_release == true/);
   assert.doesNotMatch(workflow, /\$\{ github\./);
   assert.doesNotMatch(workflow.slice(0, workflow.indexOf("publish-preview-release:")), /contents: write/);
+  for (const name of [
+    "VITE_FIREBASE_API_KEY",
+    "VITE_FIREBASE_AUTH_DOMAIN",
+    "VITE_FIREBASE_PROJECT_ID",
+    "VITE_FIREBASE_APP_ID",
+    "VITE_HTTP_API_BASE_URL",
+    "VITE_MARKET_DATA_API_BASE_URL",
+    "VITE_BIQUOTE_API_BASE_URL",
+  ]) {
+    const binding = name + ": ${{ vars." + name + " }}";
+    assert.ok(workflow.includes(binding), `Android build is missing public repository-variable binding: ${name}`);
+  }
+  assert.doesNotMatch(workflow, /VITE_FIREBASE_[A-Z_]+: \${\{ secrets\./);
 });

@@ -53,6 +53,11 @@ jobs:
         run: npm test
       - name: Build the web application
         env:
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+          VITE_HTTP_API_BASE_URL: ${{ vars.VITE_HTTP_API_BASE_URL }}
           VITE_MARKET_DATA_API_BASE_URL: ${{ vars.VITE_MARKET_DATA_API_BASE_URL }}
           VITE_BIQUOTE_API_BASE_URL: ${{ vars.VITE_BIQUOTE_API_BASE_URL }}
         run: npm run build
