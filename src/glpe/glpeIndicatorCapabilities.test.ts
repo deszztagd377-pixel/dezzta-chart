@@ -35,15 +35,23 @@ describe("GLPE 25-indicator capability registry", () => {
       expect(mapped.map(item => item.id)).toEqual(
         Array.from({ length: 25 }, (_, index) => index + 1),
       );
-      expect(mapped.find(item => item.id === 25)?.nativeProviders[assetClass]).toEqual(["biquote"]);
-      expect(mapped.find(item => item.id === 25)?.availableProviders).toEqual(["biquote"]);
-      expect(mapped.find(item => item.id === 25)?.hasNativeInputs).toBe(true);
+      const multiProvider = mapped.find(item => item.id === 25);
+      const expectedProviders = assetClass === "fx" ? ["biquote"] : [];
+      expect(multiProvider?.nativeProviders[assetClass] ?? []).toEqual(expectedProviders);
+      expect(multiProvider?.availableProviders).toEqual(expectedProviders);
+      expect(multiProvider?.hasNativeInputs).toBe(assetClass === "fx");
       for (const id of Array.from({ length: 24 }, (_, index) => index + 1)) {
         expect(mapped.find(item => item.id === id)?.nativeProviders[assetClass] ?? []).toEqual([]);
         expect(mapped.find(item => item.id === id)?.availableProviders).toEqual([]);
         expect(mapped.find(item => item.id === id)?.hasNativeInputs).toBe(false);
       }
     }
+  });
+
+  it("does not claim BIQUOTE coverage for XAUUSD metals or index CFD", () => {
+    expect(hasNativeGlpeIndicatorInputs(25, "fx")).toBe(true);
+    expect(hasNativeGlpeIndicatorInputs(25, "precious_metal")).toBe(false);
+    expect(hasNativeGlpeIndicatorInputs(25, "index_cfd")).toBe(false);
   });
 
   it("returns the complete 25-indicator registry for every supported asset class", () => {
