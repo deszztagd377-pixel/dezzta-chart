@@ -87,7 +87,7 @@ describe('fetchSpotInstruments HTTP transport', () => {
       pricePrecision: 2,
       quantityIncrement: "0.0001",
       quantityPrecision: 4,
-      depthSemantics: "L2",
+      depthSemantics: "L1",
     });
   });
 
